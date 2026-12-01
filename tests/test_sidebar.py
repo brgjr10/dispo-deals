@@ -358,7 +358,7 @@ class TestJsPythonParity:
     CANONICAL_EQUIVALENTS = {"Concentrates": "Concentrate", "Tinctures": "Tincture"}
 
     def test_every_js_alias_agrees_with_python(self, helpers):
-        from utils.categories import CATEGORY_ALIASES, category_key
+        from utils.categories import CATEGORY_ALIASES
 
         tables, _ = helpers
         script = _extract_script()
