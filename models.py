@@ -1,9 +1,7 @@
-from dataclasses import dataclass, field
-from datetime import datetime, date, timezone
-from typing import Optional, List, Dict, Any
-from enum import Enum
 import hashlib
-import json
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from enum import Enum
 
 
 class NotificationMode(str, Enum):
@@ -27,26 +25,26 @@ class Strain:
 
     name: str
     slug: str = ""
-    leafly_id: Optional[str] = None
+    leafly_id: str | None = None
     category: str = ""
-    thc_pct: Optional[float] = None
-    thc_low: Optional[float] = None
-    thc_high: Optional[float] = None
-    cbd_pct: Optional[float] = None
-    cbd_low: Optional[float] = None
-    cbd_high: Optional[float] = None
-    effects: List[str] = field(default_factory=list)
-    flavors: List[str] = field(default_factory=list)
-    terpenes: List[str] = field(default_factory=list)
-    helps_with: List[str] = field(default_factory=list)
-    rating: Optional[float] = None
-    review_count: Optional[int] = None
+    thc_pct: float | None = None
+    thc_low: float | None = None
+    thc_high: float | None = None
+    cbd_pct: float | None = None
+    cbd_low: float | None = None
+    cbd_high: float | None = None
+    effects: list[str] = field(default_factory=list)
+    flavors: list[str] = field(default_factory=list)
+    terpenes: list[str] = field(default_factory=list)
+    helps_with: list[str] = field(default_factory=list)
+    rating: float | None = None
+    review_count: int | None = None
     description: str = ""
     image_url: str = ""
-    parents: List[str] = field(default_factory=list)
-    children: List[str] = field(default_factory=list)
+    parents: list[str] = field(default_factory=list)
+    children: list[str] = field(default_factory=list)
     source: str = ""
-    fetched_at: Optional[datetime] = None
+    fetched_at: datetime | None = None
 
     @property
     def thc_display(self) -> str:
@@ -84,7 +82,7 @@ class Strain:
         return ""
 
     @property
-    def top_effects(self, limit: int = 3) -> List[str]:
+    def top_effects(self, limit: int = 3) -> list[str]:
         return self.effects[:limit]
 
     def to_dict(self) -> dict:
@@ -156,16 +154,16 @@ class Deal:
     discount_pct: float
     image_url: str
     product_url: str
-    detected_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    detected_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     in_stock: bool = True
-    thc_pct: Optional[float] = None
-    cbd_pct: Optional[float] = None
-    weight: Optional[str] = None
-    brand: Optional[str] = None
+    thc_pct: float | None = None
+    cbd_pct: float | None = None
+    weight: str | None = None
+    brand: str | None = None
     # Name of the Leafly strain matched to this product, resolved after the
     # scrape. It is deliberately excluded from `hash` so enriching a deal does
     # not make previously-seen deals look new to the notifier.
-    strain_name: Optional[str] = None
+    strain_name: str | None = None
 
     def __post_init__(self):
         if self.original_price > 0:
@@ -256,8 +254,8 @@ class MenuItem:
 class WeeklySnapshot:
     store_id: str
     week_start: date
-    items: List[Deal]
-    captured_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    items: list[Deal]
+    captured_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def to_dict(self) -> dict:
         return {
@@ -291,11 +289,11 @@ class SeenDeal:
     image_url: str
     product_url: str
     in_stock: bool
-    thc_pct: Optional[float]
-    cbd_pct: Optional[float]
-    weight: Optional[str]
-    brand: Optional[str]
-    strain_name: Optional[str]
+    thc_pct: float | None
+    cbd_pct: float | None
+    weight: str | None
+    brand: str | None
+    strain_name: str | None
     first_seen: datetime
     last_notified: datetime
     notify_count: int = 1
@@ -363,20 +361,20 @@ class StoreConfig:
     # Optional Dutchie dispensary id. When set, the scraper uses it directly
     # instead of resolving a cName slug, which removes any chance of matching
     # a different dispensary that happens to share the slug.
-    dispensary_id: Optional[str] = None
+    dispensary_id: str | None = None
     # Generic per-store scraper settings for sources that need more than a URL
     # to locate their data. For Sweed, for example, this carries the API host,
     # the numeric store id and the sale type ("Recreational").
-    scraper_options: Optional[Dict[str, str]] = None
+    scraper_options: dict[str, str] | None = None
     # Minimum hours between scrapes of this store. Slow-moving stores (static
     # merch, glass, apparel) can be set to 24 so they are re-fetched once a day
     # instead of on every 6-hour run; leave it unset for dispensaries and
     # deal-heavy stores that should be checked as often as the schedule runs.
-    scrape_interval_hours: Optional[float] = None
+    scrape_interval_hours: float | None = None
     # Product-title terms a store should never contribute. Zumiez's 420
     # collection mixes in candy-branded merch that is not cannabis, and a skate
     # shop has no other place to file it.
-    exclude_terms: Optional[List[str]] = None
+    exclude_terms: list[str] | None = None
 
     @classmethod
     def from_dict(cls, data: dict) -> "StoreConfig":
