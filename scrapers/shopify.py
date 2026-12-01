@@ -7,12 +7,12 @@ rather than scraped out of markup, so a theme change cannot break the scrape.
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any
 from urllib.parse import urlparse
 
-from scrapers.base import BaseScraper
-from models import Deal, StoreConfig
 from config import Config
+from models import Deal, StoreConfig
+from scrapers.base import BaseScraper
 from utils.categories import canonical_category
 
 logger = logging.getLogger(__name__)
@@ -22,9 +22,9 @@ class ShopifyScraper(BaseScraper):
     PER_PAGE = 250
     MAX_PAGES = 20
 
-    def fetch_menu(self) -> List[Deal]:
+    def fetch_menu(self) -> list[Deal]:
         base = self._base_url()
-        deals: List[Deal] = []
+        deals: list[Deal] = []
         page = 1
 
         while page <= self.MAX_PAGES:
@@ -45,7 +45,7 @@ class ShopifyScraper(BaseScraper):
         )
         return deals
 
-    def _fetch_page(self, base: str, page: int) -> List[Deal]:
+    def _fetch_page(self, base: str, page: int) -> list[Deal]:
         url = f"{base}/products.json?limit={self.PER_PAGE}&page={page}"
         response = self._make_request("GET", url)
         if not response:
@@ -63,7 +63,7 @@ class ShopifyScraper(BaseScraper):
                 deals.append(deal)
         return deals
 
-    def _to_deal(self, product: Dict[str, Any], base: str) -> Optional[Deal]:
+    def _to_deal(self, product: dict[str, Any], base: str) -> Deal | None:
         """Turn one Shopify product record into a Deal.
 
         The first variant is the product's own price. A sale is signalled by
@@ -108,7 +108,7 @@ class ShopifyScraper(BaseScraper):
             brand=(product.get("vendor") or "").strip(),
         )
 
-    def fetch_logo(self) -> Optional[bytes]:
+    def fetch_logo(self) -> bytes | None:
         """Fetch the storefront's logo.
 
         Most Shopify themes publish one at a predictable location, but not all
@@ -134,7 +134,7 @@ class ShopifyScraper(BaseScraper):
         return None
 
     @staticmethod
-    def _logo_candidates(soup, base: str) -> List[str]:
+    def _logo_candidates(soup, base: str) -> list[str]:
         """Likely logo URLs in the order they should be tried."""
         from urllib.parse import urljoin
 
