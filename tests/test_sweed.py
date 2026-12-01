@@ -1,6 +1,5 @@
 """The Sweed POS shop API parser, driven from a fake product payload."""
 
-import types
 
 from models import StoreConfig
 from scrapers.sweed import SweedScraper
