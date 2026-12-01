@@ -6,15 +6,14 @@ a collection page and fetch each product page to extract the structured data.
 """
 
 import logging
-import re
-from typing import Any, Dict, List, Optional
+from typing import Any
 from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
-from scrapers.base import BaseScraper
-from models import Deal, StoreConfig
 from config import Config
+from models import Deal, StoreConfig
+from scrapers.base import BaseScraper
 from utils.categories import canonical_category
 
 logger = logging.getLogger(__name__)
@@ -23,9 +22,9 @@ logger = logging.getLogger(__name__)
 class FourthwallScraper(BaseScraper):
     def __init__(self, store_config: StoreConfig, config: Config):
         super().__init__(store_config, config)
-        self._product_links_cache: Optional[List[str]] = None
+        self._product_links_cache: list[str] | None = None
 
-    def fetch_menu(self) -> List[Deal]:
+    def fetch_menu(self) -> list[Deal]:
         base = self._base_url()
         if not base:
             return []
@@ -36,7 +35,7 @@ class FourthwallScraper(BaseScraper):
             logger.warning(f"No product links found for {self.store_config.name}")
             return []
 
-        deals: List[Deal] = []
+        deals: list[Deal] = []
         for link in product_links:
             try:
                 deal = self._fetch_product(link, base)
@@ -48,7 +47,7 @@ class FourthwallScraper(BaseScraper):
         logger.info(f"Fourthwall fetch complete: {len(deals)} products for {self.store_config.name}")
         return deals
 
-    def _get_product_links(self, base: str) -> List[str]:
+    def _get_product_links(self, base: str) -> list[str]:
         """Extract product links from the collection page."""
         # Try common collection URLs
         collection_paths = [
@@ -87,7 +86,7 @@ class FourthwallScraper(BaseScraper):
         logger.warning(f"No collection page yielded products for {self.store_config.name}")
         return []
 
-    def _fetch_product(self, product_url: str, base: str) -> Optional[Deal]:
+    def _fetch_product(self, product_url: str, base: str) -> Deal | None:
         """Fetch a single product page and parse JSON-LD."""
         response = self._make_request("GET", product_url)
         if not response or response.status_code != 200:
@@ -120,7 +119,7 @@ class FourthwallScraper(BaseScraper):
 
         return self._to_deal(product_data, product_url, base)
 
-    def _to_deal(self, product: Dict[str, Any], product_url: str, base: str) -> Optional[Deal]:
+    def _to_deal(self, product: dict[str, Any], product_url: str, base: str) -> Deal | None:
         """Convert JSON-LD Product to Deal."""
         name = (product.get("name") or "").strip()
         if not name:
@@ -184,7 +183,7 @@ class FourthwallScraper(BaseScraper):
             brand=(product.get("brand", {}).get("name") if isinstance(product.get("brand"), dict) else "") or "",
         )
 
-    def fetch_logo(self) -> Optional[bytes]:
+    def fetch_logo(self) -> bytes | None:
         base = self._base_url()
         response = self._make_request("GET", base)
         if not response:
@@ -202,7 +201,7 @@ class FourthwallScraper(BaseScraper):
         return None
 
     @staticmethod
-    def _logo_candidates(soup, base: str) -> List[str]:
+    def _logo_candidates(soup, base: str) -> list[str]:
         from urllib.parse import urljoin
         candidates = []
         for selector in (
@@ -231,7 +230,7 @@ class FourthwallScraper(BaseScraper):
         return f"{parsed.scheme}://{parsed.netloc}"
 
 
-import json  # noqa: E402
+import json
 
 
 def create_scraper(store_config: StoreConfig, config: Config) -> BaseScraper:
