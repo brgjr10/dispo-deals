@@ -13,12 +13,12 @@ filed by its name.
 import html
 import logging
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any
 from urllib.parse import urlparse
 
-from scrapers.base import BaseScraper
-from models import Deal, StoreConfig
 from config import Config
+from models import Deal, StoreConfig
+from scrapers.base import BaseScraper
 from utils.categories import CATEGORY_ALIASES, canonical_category_named
 
 logger = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ _CAT_SLUG_RE = re.compile(r"product_cat-([a-z0-9-]+)")
 class WooCommerceScraper(BaseScraper):
     MAX_PAGES = 20
 
-    def fetch_menu(self) -> List[Deal]:
+    def fetch_menu(self) -> list[Deal]:
         base = self._base_url()
         if self._store_api_available(base):
             return self._fetch_menu_api(base)
@@ -67,8 +67,8 @@ class WooCommerceScraper(BaseScraper):
             return False
         return isinstance(payload, list)
 
-    def _fetch_menu_api(self, base: str) -> List[Deal]:
-        deals: List[Deal] = []
+    def _fetch_menu_api(self, base: str) -> list[Deal]:
+        deals: list[Deal] = []
         page = 1
         while page <= self.MAX_PAGES:
             batch = self._fetch_page_api(base, page)
@@ -81,7 +81,7 @@ class WooCommerceScraper(BaseScraper):
             page += 1
         return deals
 
-    def _fetch_page_api(self, base: str, page: int) -> List[Deal]:
+    def _fetch_page_api(self, base: str, page: int) -> list[Deal]:
         url = f"{base}/wp-json/wc/store/v1/products?per_page={PAGE_SIZE}&page={page}&orderby=date&order=desc"
         response = self._make_request("GET", url)
         if not response:
@@ -98,7 +98,7 @@ class WooCommerceScraper(BaseScraper):
                 deals.append(deal)
         return deals
 
-    def _to_deal(self, product: Dict[str, Any]) -> Optional[Deal]:
+    def _to_deal(self, product: dict[str, Any]) -> Deal | None:
         """Turn one Store API product into a Deal.
 
         Prices are minor units (cents) scaled by the store's minor unit, and a
@@ -170,9 +170,9 @@ class WooCommerceScraper(BaseScraper):
         root = f"{parsed.scheme}://{parsed.netloc}"
         return f"{root}{path.rstrip('/')}"
 
-    def _fetch_menu_html(self) -> List[Deal]:
+    def _fetch_menu_html(self) -> list[Deal]:
         listing = self._listing_url()
-        deals: List[Deal] = []
+        deals: list[Deal] = []
         page = 1
         while page <= self.MAX_PAGES:
             url = listing if page == 1 else f"{listing}/page/{page}/"
@@ -187,7 +187,7 @@ class WooCommerceScraper(BaseScraper):
             page += 1
         return deals
 
-    def _parse_html(self, page_html: str, base: str) -> List[Deal]:
+    def _parse_html(self, page_html: str, base: str) -> list[Deal]:
         try:
             from bs4 import BeautifulSoup
         except Exception:
@@ -200,7 +200,7 @@ class WooCommerceScraper(BaseScraper):
                 deals.append(deal)
         return deals
 
-    def _card_to_deal(self, card, base: str) -> Optional[Deal]:
+    def _card_to_deal(self, card, base: str) -> Deal | None:
         link = card.select_one("a.woocommerce-loop-product__link")
         href = link.get("href") if link else None
         title_el = card.select_one(".woocommerce-loop-product__title")
@@ -286,7 +286,7 @@ class WooCommerceScraper(BaseScraper):
             chosen = "Accessories"
         return canonical_category_named(chosen, title)
 
-    def fetch_logo(self) -> Optional[bytes]:
+    def fetch_logo(self) -> bytes | None:
         """Return the configured logo, if the store has one."""
         configured = self.store_config.logo_url
         if not configured:
