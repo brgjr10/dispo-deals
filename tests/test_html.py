@@ -1,8 +1,15 @@
-import threading, time, sys, json, urllib.request, re
+import re
+import sys
+import threading
+import time
+import urllib.request
+
 sys.path.insert(0, '.')
 
-from api_server import DashboardHandler
 from http.server import HTTPServer
+
+from api_server import DashboardHandler
+
 
 def run_server():
     server = HTTPServer(('', 8082), DashboardHandler)
