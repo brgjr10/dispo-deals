@@ -1,5 +1,5 @@
+
 import cloudscraper
-import json
 
 scraper = cloudscraper.create_scraper(browser='chrome')
 
@@ -11,6 +11,7 @@ print('Length:', len(r.text))
 
 # Check for JSON data in the embed
 import re
+
 scripts = re.findall(r'<script[^>]*type="application/json"[^>]*>(.*?)</script>', r.text, re.DOTALL)
 print('JSON scripts:', len(scripts))
 for i, s in enumerate(scripts[:5]):
