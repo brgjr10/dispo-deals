@@ -13,6 +13,7 @@ if 'products' in r.text.lower() or 'menu' in r.text.lower():
     
 # Look for JSON data in scripts
 import re
+
 scripts = re.findall(r'<script[^>]*type="application/json"[^>]*>(.*?)</script>', r.text, re.DOTALL)
 print('JSON scripts:', len(scripts))
 for i, s in enumerate(scripts[:3]):
