@@ -5,7 +5,6 @@ This script reads the actual database schema and outputs Markdown documentation.
 """
 
 import sqlite3
-import sys
 from pathlib import Path
 
 DB_PATH = Path("data/dispo_deals.db")
