@@ -4,40 +4,37 @@ Simple API server for the Dispo Deals dashboard.
 Serves data from SQLite and the dashboard HTML.
 """
 import json
-import sqlite3
-import os
+import logging
 import re
 import secrets
-import sys
-import logging
 import signal
+import sys
 import threading
-from http.server import HTTPServer, SimpleHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-from datetime import date, datetime, timedelta
-from urllib.parse import urlparse, parse_qs, unquote
-from functools import lru_cache
 from collections import OrderedDict
-from typing import Any, Dict, List, Optional
+from datetime import date, timedelta
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, unquote, urlparse
 
 import requests
 import yaml
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from storage.sqlite import SQLiteStorage
 from models import WeeklySnapshot
+from storage.sqlite import SQLiteStorage
+from utils.categories import canonical_category_named
 from utils.diff import compute_weekly_diff
 from utils.images import (
     download_image,
+    get_mime_type,
     hash_url,
     load_image_cache,
-    save_image_cache,
-    get_mime_type,
     resize_image,
+    save_image_cache,
 )
 from utils.strain_match import normalize_name
-from utils.categories import canonical_category, canonical_category_named
 
 logger = logging.getLogger(__name__)
 
@@ -654,7 +651,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             logger.error(f"send_price_history failed: {e}")
             self._send_json_error(500, str(e))
 
-    def resolve_dutchie_store(self, url: str) -> Optional[Dict[str, Any]]:
+    def resolve_dutchie_store(self, url: str) -> dict[str, Any] | None:
         """Resolve a Dutchie store URL to its real name, id and address.
 
         The cName slug is taken from the URL and looked up through the same
@@ -786,14 +783,14 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         # Fall back to the slug, which is both readable and stable.
         return slug or 'unknown-store'
 
-    def _refresh_store(self, store_id: str, store_info: Dict[str, Any]) -> Dict[str, Any]:
+    def _refresh_store(self, store_id: str, store_info: dict[str, Any]) -> dict[str, Any]:
         """Re-scrape a store that is already on the dashboard.
 
         Re-adding a store should refresh its menu rather than silently do
         nothing, otherwise a stale menu can never be corrected from the UI.
         """
-        from models import StoreConfig, NotificationMode
         from config import Config
+        from models import NotificationMode, StoreConfig
         from scrapers import create_scraper
 
         store_config = StoreConfig(
@@ -836,7 +833,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             'new_products': 0,
         }
 
-    def add_store(self, url: str) -> Dict[str, Any]:
+    def add_store(self, url: str) -> dict[str, Any]:
         """Resolve, scrape and persist a store added at runtime.
 
         The store is recorded before its menu is fetched, so a refresh while a
@@ -863,8 +860,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
 
         self.storage.save_known_store(store_info)
 
-        from models import StoreConfig, NotificationMode
         from config import Config
+        from models import NotificationMode, StoreConfig
         from scrapers import create_scraper
 
         store_config = StoreConfig(
