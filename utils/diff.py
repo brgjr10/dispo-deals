@@ -1,15 +1,14 @@
-from typing import List, Dict, Set, Tuple
 from dataclasses import dataclass
 
-from models import Deal, MenuItem, DealStatus
+from models import Deal, DealStatus, MenuItem
 
 
 @dataclass
 class WeeklyDiff:
     store_id: str
-    new_items: List[MenuItem]
-    carryover_items: List[MenuItem]
-    removed_items: List[Deal]
+    new_items: list[MenuItem]
+    carryover_items: list[MenuItem]
+    removed_items: list[Deal]
     total_current: int
     total_previous: int
 
@@ -26,18 +25,18 @@ class WeeklyDiff:
         return len(self.removed_items)
 
 
-def compute_weekly_diff(current: List[Deal], previous: List[Deal]) -> WeeklyDiff:
-    prev_keys: Set[Tuple[str, str]] = set()
-    prev_by_key: Dict[Tuple[str, str], Deal] = {}
+def compute_weekly_diff(current: list[Deal], previous: list[Deal]) -> WeeklyDiff:
+    prev_keys: set[tuple[str, str]] = set()
+    prev_by_key: dict[tuple[str, str], Deal] = {}
 
     for deal in previous:
         key = (deal.name.strip().lower(), deal.category.strip().lower())
         prev_keys.add(key)
         prev_by_key[key] = deal
 
-    curr_keys: Set[Tuple[str, str]] = set()
-    new_items: List[MenuItem] = []
-    carryover_items: List[MenuItem] = []
+    curr_keys: set[tuple[str, str]] = set()
+    new_items: list[MenuItem] = []
+    carryover_items: list[MenuItem] = []
 
     for deal in current:
         key = (deal.name.strip().lower(), deal.category.strip().lower())
@@ -61,18 +60,18 @@ def compute_weekly_diff(current: List[Deal], previous: List[Deal]) -> WeeklyDiff
     )
 
 
-def filter_deals_by_category(deals: List[Deal], categories: List[str]) -> List[Deal]:
+def filter_deals_by_category(deals: list[Deal], categories: list[str]) -> list[Deal]:
     if not categories:
         return deals
     cat_set = {c.strip().lower() for c in categories}
     return [d for d in deals if d.category.strip().lower() in cat_set]
 
 
-def filter_deals_by_discount(deals: List[Deal], min_discount: float = 0.0) -> List[Deal]:
+def filter_deals_by_discount(deals: list[Deal], min_discount: float = 0.0) -> list[Deal]:
     return [d for d in deals if d.discount_pct >= min_discount]
 
 
-def sort_deals(deals: List[Deal], by: str = "discount", descending: bool = True) -> List[Deal]:
+def sort_deals(deals: list[Deal], by: str = "discount", descending: bool = True) -> list[Deal]:
     key_funcs = {
         "discount": lambda d: d.discount_pct,
         "price": lambda d: d.sale_price,
