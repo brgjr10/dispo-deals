@@ -6,12 +6,12 @@ one but handles the different response format.
 """
 
 import logging
-from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse, urljoin
+from typing import Any
+from urllib.parse import urljoin, urlparse
 
-from scrapers.base import BaseScraper
-from models import Deal, StoreConfig
 from config import Config
+from models import Deal, StoreConfig
+from scrapers.base import BaseScraper
 from utils.categories import canonical_category
 
 logger = logging.getLogger(__name__)
@@ -21,9 +21,9 @@ class BigCartelScraper(BaseScraper):
     PER_PAGE = 100
     MAX_PAGES = 10
 
-    def fetch_menu(self) -> List[Deal]:
+    def fetch_menu(self) -> list[Deal]:
         base = self._base_url()
-        deals: List[Deal] = []
+        deals: list[Deal] = []
 
         # BigCartel returns all products in a single list at /products.json
         url = f"{base}/products.json"
@@ -49,7 +49,7 @@ class BigCartelScraper(BaseScraper):
         logger.info(f"BigCartel fetch complete: {len(deals)} products for {self.store_config.name}")
         return deals
 
-    def _to_deal(self, product: Dict[str, Any], base: str) -> Optional[Deal]:
+    def _to_deal(self, product: dict[str, Any], base: str) -> Deal | None:
         """Turn one BigCartel product record into a Deal."""
         name = (product.get("name") or "").strip()
         if not name:
@@ -100,7 +100,7 @@ class BigCartelScraper(BaseScraper):
             brand="",
         )
 
-    def fetch_logo(self) -> Optional[bytes]:
+    def fetch_logo(self) -> bytes | None:
         base = self._base_url()
         response = self._make_request("GET", base)
         if not response:
@@ -119,7 +119,7 @@ class BigCartelScraper(BaseScraper):
         return None
 
     @staticmethod
-    def _logo_candidates(soup, base: str) -> List[str]:
+    def _logo_candidates(soup, base: str) -> list[str]:
         from urllib.parse import urljoin
         candidates = []
         for selector in (
