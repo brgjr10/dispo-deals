@@ -7,10 +7,10 @@ products, and the notifier is never fed them.
 
 import types
 
+from main import DispoDeals
 from models import Deal
 from scrapers.dutchie import DutchieScraper
 from storage.sqlite import SQLiteStorage
-from main import DispoDeals
 
 
 class FakeConfig:
