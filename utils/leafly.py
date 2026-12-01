@@ -22,7 +22,7 @@ import json
 import logging
 import re
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import requests
 
@@ -50,7 +50,7 @@ class LeaflyClient:
         timeout: int = 15,
         max_retries: int = 3,
         request_delay_seconds: float = 0.4,
-        session: Optional[requests.Session] = None,
+        session: requests.Session | None = None,
     ):
         self.search_endpoint = search_endpoint
         self.site_url = site_url.rstrip("/")
@@ -73,14 +73,14 @@ class LeaflyClient:
 
     # ---- public API ----
 
-    def search_strain(self, name: str) -> Optional[Strain]:
+    def search_strain(self, name: str) -> Strain | None:
         """Resolve a name to a Leafly strain, or None when nothing matches."""
         hits = self._search_hits(name, take=1)
         if not hits:
             return None
         return self._strain_from_hit(hits[0])
 
-    def get_strain(self, name: str, full: bool = False) -> Optional[Strain]:
+    def get_strain(self, name: str, full: bool = False) -> Strain | None:
         """Resolve a name to a strain, optionally enriching with detail-page data."""
         hits = self._search_hits(name, take=1)
         if not hits:
@@ -96,11 +96,11 @@ class LeaflyClient:
                 strain = self._merge_strain(strain, detail)
         return strain
 
-    def get_strain_by_slug(self, slug: str) -> Optional[Strain]:
+    def get_strain_by_slug(self, slug: str) -> Strain | None:
         """Fetch a strain's full profile straight from its Leafly page."""
         return self._detail_strain(slug)
 
-    def search_hits(self, name: str, take: int = 10) -> List[Dict[str, Any]]:
+    def search_hits(self, name: str, take: int = 10) -> list[dict[str, Any]]:
         """Return raw strain search hits for a name, best first.
 
         Callers that need to score competing candidates should use this rather
@@ -108,7 +108,7 @@ class LeaflyClient:
         """
         return self._search_hits(name, take=take) or []
 
-    def strain_from_hit(self, hit: Dict[str, Any]) -> Optional[Strain]:
+    def strain_from_hit(self, hit: dict[str, Any]) -> Strain | None:
         """Build a ``Strain`` from a raw search hit.
 
         Exposed so callers that score hits themselves (see ``strain_match``)
@@ -123,7 +123,7 @@ class LeaflyClient:
 
     # ---- search endpoint ----
 
-    def _search_hits(self, name: str, take: int = 10) -> List[Dict[str, Any]]:
+    def _search_hits(self, name: str, take: int = 10) -> list[dict[str, Any]]:
         query = (name or "").strip()
         if not query:
             return None
@@ -147,7 +147,7 @@ class LeaflyClient:
         hits = (payload.get("hits") or {}).get("strain") or []
         return hits if isinstance(hits, list) else []
 
-    def _strain_from_hit(self, hit: Dict[str, Any]) -> Optional[Strain]:
+    def _strain_from_hit(self, hit: dict[str, Any]) -> Strain | None:
         name = (hit.get("name") or "").strip()
         if not name:
             return None
@@ -177,7 +177,7 @@ class LeaflyClient:
 
     # ---- strain detail page ----
 
-    def _detail_strain(self, slug: str) -> Optional[Strain]:
+    def _detail_strain(self, slug: str) -> Strain | None:
         html = self._get_text(f"{self.site_url}/strains/{slug}")
         if not html:
             return None
@@ -275,7 +275,7 @@ class LeaflyClient:
             time.sleep(remaining)
         self._last_request_at = time.monotonic()
 
-    def _get_json(self, url: str, params: Dict[str, Any]) -> Optional[Any]:
+    def _get_json(self, url: str, params: dict[str, Any]) -> Any | None:
         response = self._request("GET", url, params=params)
         if response is None:
             return None
@@ -285,13 +285,13 @@ class LeaflyClient:
             logger.debug("Leafly returned non-JSON from %s: %s", url, e)
             return None
 
-    def _get_text(self, url: str) -> Optional[str]:
+    def _get_text(self, url: str) -> str | None:
         response = self._request("GET", url)
         if response is None:
             return None
         return response.text
 
-    def _request(self, method: str, url: str, **kwargs) -> Optional[requests.Response]:
+    def _request(self, method: str, url: str, **kwargs) -> requests.Response | None:
         for attempt in range(self.max_retries):
             self._throttle()
             try:
@@ -323,7 +323,7 @@ class LeaflyClient:
 # ---- value coercion helpers ----
 
 
-def _as_float(value: Any) -> Optional[float]:
+def _as_float(value: Any) -> float | None:
     try:
         if value is None or isinstance(value, bool):
             return None
@@ -332,12 +332,12 @@ def _as_float(value: Any) -> Optional[float]:
         return None
 
 
-def _as_int(value: Any) -> Optional[int]:
+def _as_int(value: Any) -> int | None:
     result = _as_float(value)
     return int(result) if result is not None else None
 
 
-def _percentile_values(entry: Any) -> List[float]:
+def _percentile_values(entry: Any) -> list[float]:
     """Collect the numeric percentiles from a cannabinoid entry.
 
     Leafly sends ``percentile25``/``percentile50``/``percentile75`` where most
@@ -345,7 +345,7 @@ def _percentile_values(entry: Any) -> List[float]:
     """
     if not isinstance(entry, dict):
         return []
-    values: List[float] = []
+    values: list[float] = []
     for key in ("percentile25", "percentile50", "percentile75"):
         number = _as_float(entry.get(key))
         if number is not None and number > 0:
@@ -353,7 +353,7 @@ def _percentile_values(entry: Any) -> List[float]:
     return values
 
 
-def _midpoint(entry: Any) -> Optional[float]:
+def _midpoint(entry: Any) -> float | None:
     """The representative potency: the median percentile when it exists."""
     if not isinstance(entry, dict):
         return None
@@ -364,17 +364,17 @@ def _midpoint(entry: Any) -> Optional[float]:
     return round(sum(values) / len(values), 1) if values else None
 
 
-def _low_percentile(entry: Any) -> Optional[float]:
+def _low_percentile(entry: Any) -> float | None:
     values = _percentile_values(entry)
     return round(min(values), 1) if values else None
 
 
-def _high_percentile(entry: Any) -> Optional[float]:
+def _high_percentile(entry: Any) -> float | None:
     values = _percentile_values(entry)
     return round(max(values), 1) if values else None
 
 
-def _ranked_names(mapping: Any, limit: int) -> List[str]:
+def _ranked_names(mapping: Any, limit: int) -> list[str]:
     """Return display names of a score-ranked map, strongest first.
 
     Effects, flavours and terpenes all arrive as ``{key: {name, score, votes}}``
@@ -384,7 +384,7 @@ def _ranked_names(mapping: Any, limit: int) -> List[str]:
     if not isinstance(mapping, dict):
         return []
 
-    scored: List[tuple] = []
+    scored: list[tuple] = []
     for entry in mapping.values():
         if not isinstance(entry, dict):
             continue
@@ -413,11 +413,11 @@ def _display_name(value: Any) -> str:
     return name
 
 
-def _related_names(entries: Any) -> List[str]:
+def _related_names(entries: Any) -> list[str]:
     """Parent/child genetics are dictionaries under a ``name`` key."""
     if not isinstance(entries, list):
         return []
-    names: List[str] = []
+    names: list[str] = []
     for entry in entries:
         if isinstance(entry, dict):
             name = (entry.get("name") or "").strip()
