@@ -1,6 +1,7 @@
-import cloudscraper
-import re
 import json
+import re
+
+import cloudscraper
 
 scraper = cloudscraper.create_scraper(browser='chrome')
 url = 'https://dutchie.com/stores/culture-cannabis-club-akron'
