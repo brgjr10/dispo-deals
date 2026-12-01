@@ -1,6 +1,7 @@
-import cloudscraper
 import json
 import re
+
+import cloudscraper
 
 scraper = cloudscraper.create_scraper(browser='chrome')
 
