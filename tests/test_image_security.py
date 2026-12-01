@@ -9,7 +9,7 @@ import pytest
 import urllib3
 import urllib3.util.connection
 
-import utils.images as images
+from utils import images
 
 
 class _FakeHTTPResponse:
