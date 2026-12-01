@@ -9,7 +9,7 @@ menu — does not wipe the whole catalogue.
 import pytest
 
 from models import Deal
-from storage.sqlite import SQLiteStorage, PRUNE_MIN_MENU_RATIO
+from storage.sqlite import PRUNE_MIN_MENU_RATIO, SQLiteStorage
 
 
 def make_deal(store_id, product_id, name="Product", sale_price=35.0):
