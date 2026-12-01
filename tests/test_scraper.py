@@ -1,9 +1,8 @@
-import os
 import sys
+
 sys.path.insert(0, r'\\zimaserver\ZimaOS-HD\AppData\Projects\dispo-deals')
 
 from config import Config
-from models import StoreConfig
 from scrapers.dutchie import DutchieScraper
 
 # Load config from file
