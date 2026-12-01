@@ -1,7 +1,8 @@
+
 import pytest
-from datetime import date, datetime
-from models import Deal, WeeklySnapshot, DealStatus, MenuItem
-from utils.diff import compute_weekly_diff, WeeklyDiff
+
+from models import Deal, DealStatus
+from utils.diff import compute_weekly_diff
 
 
 class TestModels:
