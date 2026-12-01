@@ -1,13 +1,12 @@
 import re
-from typing import List, Optional, Dict, Any
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
+from config import Config
+from models import Deal, StoreConfig
 from scrapers.base import BaseScraper
 from scrapers.dutchie import DutchieScraper
-from models import Deal, StoreConfig
-from config import Config
 from utils.categories import canonical_category
 
 
@@ -16,7 +15,7 @@ class KlutchScraper(BaseScraper):
         super().__init__(store_config, config)
         self.base_url = store_config.url.rstrip("/")
 
-    def fetch_menu(self) -> List[Deal]:
+    def fetch_menu(self) -> list[Deal]:
         deals = []
 
         category_urls = [
@@ -34,7 +33,7 @@ class KlutchScraper(BaseScraper):
 
         return deals
 
-    def _scrape_category(self, url: str) -> List[Deal]:
+    def _scrape_category(self, url: str) -> list[Deal]:
         response = self._make_request("GET", url)
         if not response:
             return []
@@ -64,7 +63,7 @@ class KlutchScraper(BaseScraper):
             return canonical_category(match.group(1).replace("-", " ").title())
         return "Uncategorized"
 
-    def _parse_product_card(self, card, category: str) -> Optional[Deal]:
+    def _parse_product_card(self, card, category: str) -> Deal | None:
         try:
             product_id = card.get("data-product-id") or card.get("data-id") or ""
             if not product_id:
@@ -130,7 +129,7 @@ class KlutchScraper(BaseScraper):
             return float(match.group())
         return 0.0
 
-    def fetch_logo(self) -> Optional[bytes]:
+    def fetch_logo(self) -> bytes | None:
         logo_url = self.store_config.logo_url
         if not logo_url:
             return None
