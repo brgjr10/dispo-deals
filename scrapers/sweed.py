@@ -14,12 +14,12 @@ import json
 import logging
 import re
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any
 from urllib.parse import urlparse
 
-from scrapers.base import BaseScraper
-from models import Deal, StoreConfig
 from config import Config
+from models import Deal, StoreConfig
+from scrapers.base import BaseScraper
 from utils.categories import SUB_SEPARATOR, canonical_category, canonical_category_named
 
 logger = logging.getLogger(__name__)
@@ -41,9 +41,9 @@ class SweedScraper(BaseScraper):
         self.sale_type = opts.get("sale_type", "Recreational")
         self.api_base = opts.get("api_host", "").rstrip("/")
 
-    def fetch_menu(self) -> List[Deal]:
-        deals: List[Deal] = []
-        total: Optional[int] = None
+    def fetch_menu(self) -> list[Deal]:
+        deals: list[Deal] = []
+        total: int | None = None
         page = 1
         while page <= self.MAX_PAGES:
             payload = self._get_page(page)
@@ -74,7 +74,7 @@ class SweedScraper(BaseScraper):
             raw = f"https://{raw}"
         return raw
 
-    def _headers(self) -> Dict[str, str]:
+    def _headers(self) -> dict[str, str]:
         headers = {
             "accept": "*/*",
             "content-type": "application/json",
@@ -104,7 +104,7 @@ class SweedScraper(BaseScraper):
         parsed = urlparse(raw)
         return f"{parsed.scheme}://{parsed.netloc}"
 
-    def _get_page(self, page: int) -> Dict[str, Any]:
+    def _get_page(self, page: int) -> dict[str, Any]:
         base = self.api_base or ""
         url = f"{base}/_api/proxy/Products/GetProductList"
         body = {"saleType": self.sale_type, "platformOs": "web", "page": page, "pageSize": PAGE_SIZE}
@@ -118,7 +118,7 @@ class SweedScraper(BaseScraper):
             return {}
         return payload if isinstance(payload, dict) else {}
 
-    def _to_deal(self, product: Dict[str, Any]) -> Optional[Deal]:
+    def _to_deal(self, product: dict[str, Any]) -> Deal | None:
         variant = self._choose_variant(product.get("variants") or [])
         if variant is None:
             return None
@@ -174,7 +174,7 @@ class SweedScraper(BaseScraper):
         )
 
     @staticmethod
-    def _choose_variant(variants: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    def _choose_variant(variants: list[dict[str, Any]]) -> dict[str, Any] | None:
         """Pick the variant to advertise: first in stock, else first priced.
 
         A product with several sizes still contributes one deal, so the first
@@ -189,7 +189,7 @@ class SweedScraper(BaseScraper):
             return available
         return next((v for v in variants if _num(v.get("price")) > 0), None)
 
-    def _product_url(self, product: Dict[str, Any], category: Dict[str, Any], variant_id: Any) -> str:
+    def _product_url(self, product: dict[str, Any], category: dict[str, Any], variant_id: Any) -> str:
         menu = (self.store_config.url or "").rstrip("/")
         if not menu:
             return ""
@@ -197,7 +197,7 @@ class SweedScraper(BaseScraper):
         slug = _slug(product.get("name", ""))
         return f"{menu}/menu/{cat_slug}/{slug}-{variant_id}" if cat_slug and slug else menu
 
-    def fetch_logo(self) -> Optional[bytes]:
+    def fetch_logo(self) -> bytes | None:
         configured = self.store_config.logo_url
         if not configured:
             return None
