@@ -24,12 +24,10 @@ conn.row_factory = sqlite3.Row
 cur = conn.cursor()
 
 sys.path.insert(0, "/app")
-from utils.categories import canonical_category_named, SUB_SEPARATOR, main_category
-
 # Patch _vape_remap: head-shop glass filed under "Concentrate" routes to Gear
 # automatically; dispos keep Concentrate/Vaporizers (item checks there).
-import types as _types  # noqa: E402
-from utils import categories as _cat  # noqa: E402
+from utils import categories as _cat
+from utils.categories import SUB_SEPARATOR, canonical_category_named
 
 _CAP_NAME_RE = re.compile(
     r"\b(carb|bubble|spinner|spin|directional|slurper|dab|marble|maria|marios|terp|banger)\s+cap\b",
