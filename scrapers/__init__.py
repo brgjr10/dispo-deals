@@ -1,5 +1,7 @@
 import logging
 
+from config import Config
+from models import StoreConfig
 from scrapers.base import BaseScraper
 from scrapers.dutchie import DutchieScraper
 from scrapers.magento import MagentoScraper
@@ -7,8 +9,6 @@ from scrapers.shopify import ShopifyScraper
 from scrapers.shoplightspeed import ShoplightspeedScraper
 from scrapers.sweed import SweedScraper
 from scrapers.woocommerce import WooCommerceScraper
-from models import StoreConfig
-from config import Config
 
 logger = logging.getLogger(__name__)
 
@@ -17,12 +17,12 @@ logger = logging.getLogger(__name__)
 # clone; stores naming those scrapers then get a clear "Unknown scraper" error
 # instead of a crash at import time.
 try:
-    from scrapers.bigcartel import BigCartelScraper  # noqa: F401
+    from scrapers.bigcartel import BigCartelScraper
 except ImportError as e:
     logger.warning(f"bigcartel scraper not available: {e}")
     BigCartelScraper = None
 try:
-    from scrapers.fourthwall import FourthwallScraper  # noqa: F401
+    from scrapers.fourthwall import FourthwallScraper
 except ImportError as e:
     logger.warning(f"fourthwall scraper not available: {e}")
     FourthwallScraper = None
