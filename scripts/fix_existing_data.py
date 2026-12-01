@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from utils.categories import canonical_category_named, SUB_SEPARATOR
+from utils.categories import SUB_SEPARATOR, canonical_category_named
 
 
 def repair_mojibake(text: str) -> str:
