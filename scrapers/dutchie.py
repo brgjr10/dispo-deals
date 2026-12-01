@@ -1,16 +1,17 @@
 import json
-import re
 import os
 import random
-import requests
-from typing import List, Optional, Dict, Any
-from urllib.parse import urlparse, urljoin
+import re
+from typing import Any
+from urllib.parse import urljoin, urlparse
+
 import cloudscraper
+import requests
 from bs4 import BeautifulSoup
 
-from scrapers.base import BaseScraper
-from models import Deal, StoreConfig
 from config import Config
+from models import Deal, StoreConfig
+from scrapers.base import BaseScraper
 from utils.categories import canonical_category
 
 # Dutchie's live storefront menu comes from the consumer GraphQL API. The
@@ -165,7 +166,7 @@ class DutchieScraper(BaseScraper):
         self._dispensary_id = None
 
     @staticmethod
-    def _build_endpoints(configured: str) -> List[str]:
+    def _build_endpoints(configured: str) -> list[str]:
         """Order endpoints so the configured one is tried first."""
         endpoints = [configured] + [
             e for e in DEFAULT_GRAPHQL_ENDPOINTS if e != configured
@@ -181,7 +182,7 @@ class DutchieScraper(BaseScraper):
                 return path_parts[idx + 1]
         return path_parts[-1] if path_parts else ""
 
-    def _make_request_with_flaresolverr(self, method: str, url: str, **kwargs) -> Optional[requests.Response]:
+    def _make_request_with_flaresolverr(self, method: str, url: str, **kwargs) -> requests.Response | None:
         """Make request through FlareSolverr."""
         try:
             payload = {
@@ -252,7 +253,7 @@ class DutchieScraper(BaseScraper):
             logging.getLogger(__name__).debug(f"FlareSolverr request failed: {e}")
             return None
 
-    def fetch_menu(self) -> List[Deal]:
+    def fetch_menu(self) -> list[Deal]:
         deals = self._try_graphql()
         if deals:
             return deals
@@ -261,7 +262,7 @@ class DutchieScraper(BaseScraper):
             return deals
         return self._extract_from_rendered_dom()
 
-    def _try_graphql(self) -> List[Deal]:
+    def _try_graphql(self) -> list[Deal]:
         """Fetch products from Dutchie's consumer GraphQL API.
 
         Dutchie's storefront is a client-side SPA, so the menu used to be
@@ -278,7 +279,7 @@ class DutchieScraper(BaseScraper):
             logger.warning(f"Could not resolve dispensary id for slug: {self.dispensary_slug}")
             return []
 
-        deals: List[Deal] = []
+        deals: list[Deal] = []
         page = 1
         per_page = 100
         max_pages = 25
@@ -301,7 +302,7 @@ class DutchieScraper(BaseScraper):
         )
         return deals
 
-    def _resolve_dispensary_id(self) -> Optional[str]:
+    def _resolve_dispensary_id(self) -> str | None:
         """Resolve the cName slug to Dutchie's internal dispensary id.
 
         Cached because every call costs a request, and Dutchie rate-limits.
@@ -361,14 +362,14 @@ class DutchieScraper(BaseScraper):
             return [], 0
 
         products = result.get("products", []) or []
-        deals: List[Deal] = []
+        deals: list[Deal] = []
         for product in products:
             deal = self._parse_dutchie_product(product)
             if deal:
                 deals.append(deal)
         return deals, len(products)
 
-    def _graphql_request(self, query: str, variables: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def _graphql_request(self, query: str, variables: dict[str, Any]) -> dict[str, Any] | None:
         """POST a GraphQL document to Dutchie's consumer API.
 
         Dutchie rate-limits with intermittent 403s, so transient failures are
@@ -391,7 +392,7 @@ class DutchieScraper(BaseScraper):
         ).get("timeout", 30)
         retry_statuses = {403, 408, 425, 429, 500, 502, 503, 504}
 
-        last_error: Optional[str] = None
+        last_error: str | None = None
         for attempt in range(GRAPHQL_MAX_ATTEMPTS):
             for endpoint in self.graphql_endpoints:
                 try:
@@ -428,7 +429,7 @@ class DutchieScraper(BaseScraper):
             logger.warning(f"GraphQL request failed on all endpoints: {last_error}")
         return None
 
-    def _parse_dutchie_product(self, product: Dict[str, Any]) -> Optional[Deal]:
+    def _parse_dutchie_product(self, product: dict[str, Any]) -> Deal | None:
         """Convert a Dutchie `Products` record into a Deal.
 
         Dutchie exposes parallel `recPrices` / `recSpecialPrices` arrays (one
@@ -520,11 +521,11 @@ class DutchieScraper(BaseScraper):
             return None
 
     @staticmethod
-    def _as_float_list(value: Any) -> List[Optional[float]]:
+    def _as_float_list(value: Any) -> list[float | None]:
         """Normalise a price array into floats, tolerating junk entries."""
         if not isinstance(value, list):
             return []
-        parsed: List[Optional[float]] = []
+        parsed: list[float | None] = []
         for item in value:
             try:
                 parsed.append(float(item))
@@ -532,14 +533,14 @@ class DutchieScraper(BaseScraper):
                 parsed.append(None)
         return parsed
 
-    def _extract_product_image_url(self, product: Dict[str, Any]) -> str:
+    def _extract_product_image_url(self, product: dict[str, Any]) -> str:
         """Resolve the best product image URL.
 
         Prefers a real product photo. Products without one fall back to
         Dutchie's category stock photo, derived from the image reference when
         Dutchie supplies one, otherwise from the product's own type.
         """
-        candidates: List[str] = []
+        candidates: list[str] = []
 
         images = product.get("images")
         if isinstance(images, list):
@@ -567,7 +568,7 @@ class DutchieScraper(BaseScraper):
         return ""
 
     @staticmethod
-    def _extract_brand_name(product: Dict[str, Any]) -> Optional[str]:
+    def _extract_brand_name(product: dict[str, Any]) -> str | None:
         brand = product.get("brand")
         if isinstance(brand, dict):
             brand_name = brand.get("name")
@@ -577,7 +578,7 @@ class DutchieScraper(BaseScraper):
         return brand_name or None
 
     @staticmethod
-    def _extract_potency(content: Any, fallback: Any) -> Optional[float]:
+    def _extract_potency(content: Any, fallback: Any) -> float | None:
         """Read a potency *percentage*, ignoring milligram-based readings.
 
         Two subtleties are handled here:
@@ -615,7 +616,7 @@ class DutchieScraper(BaseScraper):
                 return None
         return None
 
-    def _make_request(self, method: str, url: str, **kwargs) -> Optional[requests.Response]:
+    def _make_request(self, method: str, url: str, **kwargs) -> requests.Response | None:
         """Make HTTP request using FlareSolverr (in Docker) or cloudscraper (locally)."""
         import logging
         logger = logging.getLogger(__name__)
@@ -637,7 +638,7 @@ class DutchieScraper(BaseScraper):
             logger.error(traceback.format_exc())
             return None
 
-    def _extract_from_page(self) -> List[Deal]:
+    def _extract_from_page(self) -> list[Deal]:
         """Extract products from the page's embedded Apollo cache (initial HTML)."""
         url = f"https://dutchie.com/stores/{self.dispensary_slug}"
         try:
@@ -693,7 +694,7 @@ class DutchieScraper(BaseScraper):
             logging.getLogger(__name__).error(f"Page extraction failed: {e}\n{traceback.format_exc()}")
             return []
 
-    def _extract_from_rendered_dom(self) -> List[Deal]:
+    def _extract_from_rendered_dom(self) -> list[Deal]:
         """Extract products from the fully rendered DOM (after JS execution via FlareSolverr)."""
         url = f"https://dutchie.com/stores/{self.dispensary_slug}"
         try:
@@ -743,7 +744,7 @@ class DutchieScraper(BaseScraper):
             logging.getLogger(__name__).error(f"DOM extraction failed: {e}")
             return []
 
-    def _parse_product_card(self, card) -> Optional[Deal]:
+    def _parse_product_card(self, card) -> Deal | None:
         """Parse a product card from rendered DOM."""
         try:
             product_id = card.get("data-product-id") or card.get("data-id") or ""
@@ -861,7 +862,7 @@ class DutchieScraper(BaseScraper):
             logging.getLogger(__name__).debug(f"Failed to parse product card: {e}")
             return None
 
-    def _parse_product_apollo(self, product: Dict[str, Any], apollo_state: Dict) -> Optional[Deal]:
+    def _parse_product_apollo(self, product: dict[str, Any], apollo_state: dict) -> Deal | None:
         try:
             pricing = product.get('pricing', {})
             original_price = pricing.get('originalPrice') or pricing.get('price', 0)
@@ -969,7 +970,7 @@ class DutchieScraper(BaseScraper):
     }
     """
 
-    def _parse_product(self, product: Dict[str, Any], category: str) -> Optional[Deal]:
+    def _parse_product(self, product: dict[str, Any], category: str) -> Deal | None:
         try:
             pricing = product.get("pricing", {})
             original_price = pricing.get("originalPrice") or pricing.get("price", 0)
@@ -1020,7 +1021,7 @@ class DutchieScraper(BaseScraper):
             logging.getLogger(__name__).error(f"Failed to parse product: {e}")
             return None
 
-    def fetch_logo(self) -> Optional[bytes]:
+    def fetch_logo(self) -> bytes | None:
         logo_url = self.store_config.logo_url
         if not logo_url:
             return None
