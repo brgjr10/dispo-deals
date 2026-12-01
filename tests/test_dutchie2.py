@@ -20,7 +20,6 @@ query Introspection {
 
 r = requests.post('https://dutchie.com/graphql', json={'query': introspection}, headers=headers, timeout=30)
 print('Status:', r.status_code)
-import json
 data = r.json()
 if 'data' in data:
     for field in data['data']['__schema']['queryType']['fields']:

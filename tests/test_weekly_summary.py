@@ -9,12 +9,11 @@ from datetime import date, timedelta
 
 import pytest
 
-from config import Config, WeeklyMenuConfig
+from config import Config
 from main import DispoDeals
 from models import (
     Deal,
     NotificationMode,
-    Strain,
     StoreConfig,
     WeeklySnapshot,
 )
