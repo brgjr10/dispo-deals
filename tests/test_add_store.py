@@ -388,19 +388,16 @@ class TestCanonicalStoreId:
         return make_handler(storage, tmp_path)
 
     def test_reuses_the_config_id_for_the_same_cname(self, tmp_path):
-        import yaml
 
         handler = self._handler(SQLiteStorage(db_path=str(tmp_path / "a.db")), tmp_path)
         assert handler._canonical_store_id("bliss-ohio-kent") == "bliss-kent"
 
     def test_falls_back_to_the_slug_for_an_unknown_store(self, tmp_path):
-        import yaml
 
         handler = self._handler(SQLiteStorage(db_path=str(tmp_path / "b.db")), tmp_path)
         assert handler._canonical_store_id("some-new-dispensary") == "some-new-dispensary"
 
     def test_reuses_an_added_store_id(self, tmp_path):
-        import yaml
 
         storage = SQLiteStorage(db_path=str(tmp_path / "c.db"))
         storage.save_known_store({
@@ -411,13 +408,11 @@ class TestCanonicalStoreId:
         assert handler._canonical_store_id("bliss-ohio-kent") == "bliss-kent"
 
     def test_slug_is_normalised(self, tmp_path):
-        import yaml
 
         handler = self._handler(SQLiteStorage(db_path=str(tmp_path / "d.db")), tmp_path)
         assert handler._canonical_store_id("Some New Store!") == "some-new-store"
 
     def test_a_disabled_config_entry_is_still_matched(self, tmp_path):
-        import yaml
 
         config = {
             "stores": [
