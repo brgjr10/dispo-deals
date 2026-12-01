@@ -1,14 +1,12 @@
-import os
-import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from models import Strain
 from storage.sqlite import SQLiteStorage
 from utils.strain_match import (
-    StrainResolver,
     ResolutionStats,
+    StrainResolver,
     enrich_deals,
     extract_candidates,
     match_key,
@@ -432,7 +430,7 @@ class TestCacheFreshness:
         ("old", 90, True),
     ])
     def test_aware_datetimes(self, label, days, expected):
-        value = datetime.now(timezone.utc) - timedelta(days=days)
+        value = datetime.now(UTC) - timedelta(days=days)
         assert self.resolver._is_stale(self._strain(value)) is expected
 
     @pytest.mark.parametrize("label,days,expected", [
@@ -441,7 +439,7 @@ class TestCacheFreshness:
     ])
     def test_naive_datetimes(self, label, days, expected):
         # Rows written before timestamps were stored UTC-aware.
-        value = (datetime.now(timezone.utc) - timedelta(days=days)).replace(tzinfo=None)
+        value = (datetime.now(UTC) - timedelta(days=days)).replace(tzinfo=None)
         assert self.resolver._is_stale(self._strain(value)) is expected
 
     @pytest.mark.parametrize("label,days,expected", [
@@ -450,11 +448,11 @@ class TestCacheFreshness:
     ])
     def test_iso_strings(self, label, days, expected):
         # The database stores fetched_at as text, so a string can arrive raw.
-        value = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        value = (datetime.now(UTC) - timedelta(days=days)).isoformat()
         assert self.resolver._is_stale(self._strain(value)) is expected
 
     def test_naive_iso_string(self):
-        value = (datetime.now(timezone.utc) - timedelta(days=1)).replace(tzinfo=None).isoformat()
+        value = (datetime.now(UTC) - timedelta(days=1)).replace(tzinfo=None).isoformat()
         assert self.resolver._is_stale(self._strain(value)) is False
 
     def test_unparseable_value_is_stale(self):
@@ -469,7 +467,7 @@ class TestCacheFreshness:
         ("old", 90, True),
     ])
     def test_miss_freshness(self, label, days, expected):
-        value = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        value = (datetime.now(UTC) - timedelta(days=days)).isoformat()
         assert self.resolver._is_miss_stale(value) is expected
 
     def test_miss_freshness_with_garbage(self):
