@@ -1,25 +1,32 @@
 import json
 import logging
-import time
-from typing import List, Optional, Dict, Any
 from dataclasses import dataclass
+from typing import Any
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from models import Deal, MenuItem, StoreConfig, NotificationMode
+from config import Config
+from models import Deal, StoreConfig
 from utils.diff import WeeklyDiff
-from config import Config, WebhookConfig
-from utils.images import download_image, resize_image, get_mime_type, hash_url, save_image_cache, load_image_cache
+from utils.images import (
+    download_image,
+    get_mime_type,
+    hash_url,
+    load_image_cache,
+    resize_image,
+    save_image_cache,
+)
 
 logger = logging.getLogger(__name__)
 
 
 @dataclass
 class WebhookPayload:
-    content: Optional[str] = None
-    embeds: List[Dict[str, Any]] = None
-    attachments: List[Dict[str, Any]] = None
+    content: str | None = None
+    embeds: list[dict[str, Any]] = None
+    attachments: list[dict[str, Any]] = None
 
     def __post_init__(self):
         if self.embeds is None:
@@ -27,7 +34,7 @@ class WebhookPayload:
         if self.attachments is None:
             self.attachments = []
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         result = {}
         if self.content:
             result["content"] = self.content
@@ -45,7 +52,7 @@ class WebhookNotifier:
         self.webhook_config = config.webhook
         self.session = self._create_session()
         self.storage = storage
-        self.image_cache: Dict[str, bytes] = {}
+        self.image_cache: dict[str, bytes] = {}
         self._cache_dir = config.images.cache_dir
 
     def _create_session(self) -> requests.Session:
@@ -61,7 +68,7 @@ class WebhookNotifier:
         session.mount("https://", adapter)
         return session
 
-    def _send(self, payload: WebhookPayload, files: Optional[Dict[str, Any]] = None) -> bool:
+    def _send(self, payload: WebhookPayload, files: dict[str, Any] | None = None) -> bool:
         if not self.webhook_url:
             logger.error("Webhook URL not configured")
             return False
@@ -91,7 +98,7 @@ class WebhookNotifier:
             logger.error(f"Webhook send failed: {e}")
             return False
 
-    def _get_store_logo(self, store: StoreConfig) -> Optional[bytes]:
+    def _get_store_logo(self, store: StoreConfig) -> bytes | None:
         cache_key = f"logo:{store.id}"
         if cache_key in self.image_cache:
             return self.image_cache[cache_key]
@@ -125,7 +132,7 @@ class WebhookNotifier:
             self.image_cache[cache_key] = logo_data
         return logo_data
 
-    def _get_product_image(self, deal: Deal) -> Optional[bytes]:
+    def _get_product_image(self, deal: Deal) -> bytes | None:
         url_hash = hash_url(deal.image_url)
         cache_key = f"product:{url_hash}"
         if cache_key in self.image_cache:
@@ -159,7 +166,7 @@ class WebhookNotifier:
             self.image_cache[cache_key] = img_data
         return img_data
 
-    def send_store_notification(self, store: StoreConfig, new_deals: List[Deal], weekly_diff: Optional[WeeklyDiff] = None) -> bool:
+    def send_store_notification(self, store: StoreConfig, new_deals: list[Deal], weekly_diff: WeeklyDiff | None = None) -> bool:
         if not new_deals:
             return True
 
@@ -190,7 +197,7 @@ class WebhookNotifier:
 
         return self._send(payload, files if files else None)
 
-    def _build_store_embed(self, store: StoreConfig, deals: List[Deal], weekly_diff: Optional[WeeklyDiff], has_logo: bool) -> Dict[str, Any]:
+    def _build_store_embed(self, store: StoreConfig, deals: list[Deal], weekly_diff: WeeklyDiff | None, has_logo: bool) -> dict[str, Any]:
         fields = []
         for deal in deals[:10]:
             value = (
@@ -239,7 +246,7 @@ class WebhookNotifier:
 
         return embed
 
-    def _build_product_embed(self, store: StoreConfig, deal: Deal, has_image: bool) -> Dict[str, Any]:
+    def _build_product_embed(self, store: StoreConfig, deal: Deal, has_image: bool) -> dict[str, Any]:
         fields = [
             {
                 "name": "Sale Price",
