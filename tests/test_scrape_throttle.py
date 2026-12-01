@@ -1,6 +1,6 @@
 """The per-store scrape-interval throttle: no re-fetch before the interval."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from main import store_is_due, store_is_due_initial
 from models import StoreConfig
@@ -28,7 +28,7 @@ class TestStoreConfigField:
 
 class TestStoreIsDue:
     def setup_method(self):
-        self.now = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+        self.now = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
     def test_no_interval_is_always_due(self):
         assert store_is_due(store(), self.now - timedelta(minutes=1), self.now) is True
@@ -58,7 +58,7 @@ class TestStoreIsDueInitial:
     """The on-launch throttle skips only stores scraped within the hour."""
 
     def setup_method(self):
-        self.now = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+        self.now = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
     def test_never_scraped_is_due(self):
         assert store_is_due_initial(store(), None, self.now) is True
@@ -170,7 +170,7 @@ class TestInitialRunSkipsOnlyNonEmptyStores:
         def seed(app):
             # A scrape that recorded nothing still stamps the store as fresh.
             app.storage.set_store_last_scrape(
-                "empty-store", datetime.now(timezone.utc)
+                "empty-store", datetime.now(UTC)
             )
             assert app.storage.count_store_products("empty-store") == 0
 
@@ -185,7 +185,7 @@ class TestInitialRunSkipsOnlyNonEmptyStores:
 
         def seed(app):
             app.storage.set_store_last_scrape(
-                "full-store", datetime.now(timezone.utc)
+                "full-store", datetime.now(UTC)
             )
             app.storage.save_seen_deal(self._deal("full-store", "p1"))
 
@@ -199,7 +199,7 @@ class TestStorage:
     def test_roundtrip_and_default_none(self, tmp_path):
         storage = SQLiteStorage(db_path=str(tmp_path / "s.db"))
         assert storage.get_store_last_scrape("puffco") is None
-        when = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+        when = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         storage.set_store_last_scrape("puffco", when)
         got = storage.get_store_last_scrape("puffco")
         assert got is not None
@@ -211,6 +211,6 @@ class TestStorage:
 
     def test_stores_are_independent(self, tmp_path):
         storage = SQLiteStorage(db_path=str(tmp_path / "s.db"))
-        when = datetime.now(timezone.utc)
+        when = datetime.now(UTC)
         storage.set_store_last_scrape("a", when)
         assert storage.get_store_last_scrape("b") is None
