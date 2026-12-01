@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 import argparse
 import logging
-import sys
 import signal
-from datetime import datetime, date, timedelta, timezone
-from typing import List, Optional
+import sys
+from datetime import UTC, date, datetime, timedelta
 
 from config import Config
-from models import StoreConfig, Deal, WeeklySnapshot, DealStatus, NotificationMode
-from utils.diff import WeeklyDiff
-from utils.strain_match import StrainResolver, ResolutionStats, enrich_deals
+from models import Deal, NotificationMode, StoreConfig, WeeklySnapshot
+from notifier import WebhookNotifier
 from scrapers import create_scraper
 from storage import SQLiteStorage
-from notifier import WebhookNotifier
 from utils import compute_weekly_diff
+from utils.diff import WeeklyDiff
+from utils.strain_match import ResolutionStats, StrainResolver, enrich_deals
 
 
 def setup_logging(level: str):
@@ -24,7 +23,7 @@ def setup_logging(level: str):
     )
 
 
-def store_is_due(store: StoreConfig, last_scrape_at: Optional[datetime], now: datetime) -> bool:
+def store_is_due(store: StoreConfig, last_scrape_at: datetime | None, now: datetime) -> bool:
     """Whether a store is due for scraping under its per-store interval.
 
     A store with no ``scrape_interval_hours`` is always due (scraped every run).
@@ -39,13 +38,13 @@ def store_is_due(store: StoreConfig, last_scrape_at: Optional[datetime], now: da
     if last_scrape_at is None:
         return True
     if last_scrape_at.tzinfo is None:
-        last_scrape_at = last_scrape_at.replace(tzinfo=timezone.utc)
+        last_scrape_at = last_scrape_at.replace(tzinfo=UTC)
     return now - last_scrape_at >= timedelta(hours=float(interval))
 
 
 def store_is_due_initial(
     store: StoreConfig,
-    last_scrape_at: Optional[datetime],
+    last_scrape_at: datetime | None,
     now: datetime,
     window_hours: int = 1,
     product_count: int = 0,
@@ -71,7 +70,7 @@ def store_is_due_initial(
     if product_count <= 0:
         return True
     if last_scrape_at.tzinfo is None:
-        last_scrape_at = last_scrape_at.replace(tzinfo=timezone.utc)
+        last_scrape_at = last_scrape_at.replace(tzinfo=UTC)
     return now - last_scrape_at >= timedelta(hours=window_hours)
 
 
@@ -88,7 +87,7 @@ class DispoDeals:
         signal.signal(signal.SIGINT, self._signal_handler)
         signal.signal(signal.SIGTERM, self._signal_handler)
 
-    def _build_strain_resolver(self) -> Optional[StrainResolver]:
+    def _build_strain_resolver(self) -> StrainResolver | None:
         leafly = getattr(self.config, "leafly", None)
         if not leafly or not leafly.enabled:
             logging.getLogger(__name__).info("Leafly strain import disabled")
@@ -121,10 +120,10 @@ class DispoDeals:
         last_scrape = self.storage.get_most_recent_scrape_time()
         if not last_scrape:
             return False
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         # Make last_scrape timezone-aware if it isn't
         if last_scrape.tzinfo is None:
-            last_scrape = last_scrape.replace(tzinfo=timezone.utc)
+            last_scrape = last_scrape.replace(tzinfo=UTC)
         elapsed = now - last_scrape
         if elapsed < timedelta(hours=window_hours):
             logging.getLogger(__name__).info(
@@ -143,7 +142,7 @@ class DispoDeals:
 
         for store in self.config.get_enabled_stores():
             try:
-                now = datetime.now(timezone.utc)
+                now = datetime.now(UTC)
                 last_scrape = self.storage.get_store_last_scrape(store.id)
                 
                 if initial_run:
@@ -157,7 +156,7 @@ class DispoDeals:
                     ):
                         if last_scrape is not None:
                             if last_scrape.tzinfo is None:
-                                last_scrape = last_scrape.replace(tzinfo=timezone.utc)
+                                last_scrape = last_scrape.replace(tzinfo=UTC)
                             ago = (now - last_scrape).total_seconds() / 3600
                         else:
                             ago = 0.0
@@ -207,7 +206,7 @@ class DispoDeals:
         logger.info(f"Run complete. Found {len(all_new_deals)} new deals across {len(store_results)} stores")
         return True
 
-    def _enrich_strains(self, deals: List[Deal]) -> ResolutionStats:
+    def _enrich_strains(self, deals: list[Deal]) -> ResolutionStats:
         """Match each product to a Leafly strain and stamp the name onto it."""
         if not self.strain_resolver:
             return ResolutionStats()
@@ -289,7 +288,7 @@ class DispoDeals:
         logger.info("Strain enrichment complete: %s of %s strains enriched", enriched, len(pending))
         return True
 
-    def _process_deals(self, store: StoreConfig, deals: List[Deal]) -> List[Deal]:
+    def _process_deals(self, store: StoreConfig, deals: list[Deal]) -> list[Deal]:
         """Track every product, but only return the ones worth notifying about.
 
         Every product is persisted so the dashboard can browse the full menu,
@@ -309,7 +308,7 @@ class DispoDeals:
             self.storage.record_price_history(deal)
         return new_deals
 
-    def _save_weekly_snapshot(self, store: StoreConfig, deals: List[Deal]):
+    def _save_weekly_snapshot(self, store: StoreConfig, deals: list[Deal]):
         today = date.today()
         week_start = today - timedelta(days=today.weekday())
 
@@ -340,7 +339,7 @@ class DispoDeals:
                 for deal in new_deals:
                     self.notifier.send_product_notification(store, deal)
 
-    def _get_weekly_diff(self, store: StoreConfig) -> Optional[WeeklyDiff]:
+    def _get_weekly_diff(self, store: StoreConfig) -> WeeklyDiff | None:
         today = date.today()
         week_start = today - timedelta(days=today.weekday())
         prev_week_start = week_start - timedelta(weeks=1)
@@ -443,7 +442,7 @@ class DispoDeals:
             
             # For each favorited key, add favorites at stores that don't have it yet
             added_count = 0
-            now = datetime.now(timezone.utc).isoformat()
+            now = datetime.now(UTC).isoformat()
             with self.storage._get_connection() as conn:
                 for key, stores in product_keys.items():
                     existing_favs = set()
@@ -474,8 +473,9 @@ class DispoDeals:
             logger.warning(f"Cross-store favorite sync failed: {e}")
 
     def run_scheduler(self):
-        import schedule
         import time
+
+        import schedule
 
         schedule.every().day.at("06:00").do(self.run_once)
         schedule.every().day.at("12:00").do(self.run_once)
