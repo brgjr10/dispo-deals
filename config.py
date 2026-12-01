@@ -1,22 +1,22 @@
 import os
-import yaml
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any
-from pathlib import Path
+from typing import Any
 
-from models import StoreConfig, NotificationMode
+import yaml
+
+from models import NotificationMode, StoreConfig
 
 
 @dataclass
 class ScraperConfig:
-    bigcartel: Dict[str, Any] = field(default_factory=dict)
-    dutchie: Dict[str, Any] = field(default_factory=dict)
-    klutch: Dict[str, Any] = field(default_factory=dict)
-    magento: Dict[str, Any] = field(default_factory=dict)
-    sweed: Dict[str, Any] = field(default_factory=dict)
-    woocommerce: Dict[str, Any] = field(default_factory=dict)
-    shopify: Dict[str, Any] = field(default_factory=dict)
-    fourthwall: Dict[str, Any] = field(default_factory=dict)
+    bigcartel: dict[str, Any] = field(default_factory=dict)
+    dutchie: dict[str, Any] = field(default_factory=dict)
+    klutch: dict[str, Any] = field(default_factory=dict)
+    magento: dict[str, Any] = field(default_factory=dict)
+    sweed: dict[str, Any] = field(default_factory=dict)
+    woocommerce: dict[str, Any] = field(default_factory=dict)
+    shopify: dict[str, Any] = field(default_factory=dict)
+    fourthwall: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -27,12 +27,12 @@ class ImageConfig:
     # How many images may be fetched and resized at the same time. A cold
     # cache otherwise lets the dashboard's burst of requests saturate the box.
     max_concurrent_downloads: int = 2
-    formats: List[str] = field(default_factory=lambda: ["jpg", "jpeg", "png", "webp"])
+    formats: list[str] = field(default_factory=lambda: ["jpg", "jpeg", "png", "webp"])
 
 
 @dataclass
 class DeduplicationConfig:
-    hash_fields: List[str] = field(default_factory=lambda: ["store_id", "product_id", "sale_price", "discount_pct"])
+    hash_fields: list[str] = field(default_factory=lambda: ["store_id", "product_id", "sale_price", "discount_pct"])
     re_notify_on_deeper_discount: bool = True
 
 
@@ -84,7 +84,7 @@ class LeaflyConfig:
     # Strains are matched only for categories that can carry a strain. Edibles,
     # topicals and tinctures are usually named after a flavour or a product
     # line, so matching them mostly produces noise.
-    categories: List[str] = field(default_factory=lambda: [
+    categories: list[str] = field(default_factory=lambda: [
         "Flower",
         "Pre-Rolls",
         "Concentrate",
@@ -101,7 +101,7 @@ class Config:
     mode: NotificationMode = NotificationMode.PER_STORE
     dry_run: bool = False
     log_level: str = "INFO"
-    stores: List[StoreConfig] = field(default_factory=list)
+    stores: list[StoreConfig] = field(default_factory=list)
     scrapers: ScraperConfig = field(default_factory=ScraperConfig)
     images: ImageConfig = field(default_factory=ImageConfig)
     deduplication: DeduplicationConfig = field(default_factory=DeduplicationConfig)
@@ -136,14 +136,14 @@ class Config:
             leafly=LeaflyConfig(**data.get("leafly", {})),
         )
 
-    def get_store(self, store_id: str) -> Optional[StoreConfig]:
+    def get_store(self, store_id: str) -> StoreConfig | None:
         for store in self.stores:
             if store.id == store_id:
                 return store
         return None
 
-    def get_enabled_stores(self) -> List[StoreConfig]:
+    def get_enabled_stores(self) -> list[StoreConfig]:
         return [s for s in self.stores if s.enabled]
 
-    def get_webhook_stores(self) -> List[StoreConfig]:
+    def get_webhook_stores(self) -> list[StoreConfig]:
         return [s for s in self.stores if s.enabled and s.webhook_enabled]
