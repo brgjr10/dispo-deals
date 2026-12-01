@@ -1,8 +1,6 @@
-import os
-import sys
 import logging
 import re
-import json
+import sys
 
 logging.basicConfig(level=logging.DEBUG, format='%(name)s - %(levelname)s - %(message)s')
 
