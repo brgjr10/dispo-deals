@@ -1,13 +1,12 @@
-from abc import ABC, abstractmethod
-from typing import List, Optional, Dict, Any
 import logging
+from abc import ABC, abstractmethod
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from models import Deal, StoreConfig
 from config import Config
-
+from models import Deal, StoreConfig
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +36,7 @@ class BaseScraper(ABC):
         session.mount("https://", adapter)
         return session
 
-    def _get_headers(self, scraper_key: str) -> Dict[str, str]:
+    def _get_headers(self, scraper_key: str) -> dict[str, str]:
         scraper_config = getattr(self.config.scrapers, scraper_key, {})
         headers = scraper_config.get("headers", {})
         # Allow per-store header overrides via scraper_options
@@ -48,14 +47,14 @@ class BaseScraper(ABC):
         return headers
 
     @abstractmethod
-    def fetch_menu(self) -> List[Deal]:
+    def fetch_menu(self) -> list[Deal]:
         pass
 
     @abstractmethod
-    def fetch_logo(self) -> Optional[bytes]:
+    def fetch_logo(self) -> bytes | None:
         pass
 
-    def _make_request(self, method: str, url: str, **kwargs) -> Optional[requests.Response]:
+    def _make_request(self, method: str, url: str, **kwargs) -> requests.Response | None:
         try:
             timeout = kwargs.pop("timeout", getattr(self.config.scrapers, self.store_config.scraper, {}).get("timeout", 30))
             headers = self._get_headers(self.store_config.scraper)
