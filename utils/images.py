@@ -3,12 +3,12 @@ import ipaddress
 import logging
 import os
 import socket
-import requests
-import urllib3
 from io import BytesIO
 from pathlib import Path
-from typing import Optional, Tuple
 from urllib.parse import urlparse
+
+import requests
+import urllib3
 from PIL import Image
 from urllib3.connection import HTTPConnection, HTTPSConnection
 
@@ -88,7 +88,7 @@ class _PinnedConnectionMixin:
     DNS rebind.
     """
 
-    def __init__(self, *args, pinned_ip: Optional[str] = None, **kwargs):
+    def __init__(self, *args, pinned_ip: str | None = None, **kwargs):
         self._pinned_ip = pinned_ip
         super().__init__(*args, **kwargs)
 
@@ -157,7 +157,7 @@ class _PinnedHTTPAdapter(requests.adapters.HTTPAdapter):
         )
 
 
-def download_image(url: str, timeout: int = 15) -> Optional[bytes]:
+def download_image(url: str, timeout: int = 15) -> bytes | None:
     """Download an image from a URL, rejecting SSRF-prone requests.
 
     The URL must use http/https, resolve only to public addresses, carry an
@@ -275,7 +275,7 @@ def save_image_cache(image_data: bytes, cache_dir: str, url_hash: str) -> str:
     return str(filepath)
 
 
-def load_image_cache(cache_dir: str, url_hash: str) -> Optional[bytes]:
+def load_image_cache(cache_dir: str, url_hash: str) -> bytes | None:
     for ext in [".jpg", ".png", ".webp"]:
         filepath = Path(cache_dir) / f"{url_hash}{ext}"
         if filepath.exists():
