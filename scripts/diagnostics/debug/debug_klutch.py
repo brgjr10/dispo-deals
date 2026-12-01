@@ -12,9 +12,9 @@ for cat in categories:
     if r.status_code == 200:
         # Check if it has product data
         if 'product' in r.text.lower():
-            print(f'  -> Has product data')
+            print('  -> Has product data')
         else:
-            print(f'  -> No product data found')
+            print('  -> No product data found')
     else:
         # Try to find what page it redirects to
-        print(f'  -> Redirect/Error')
+        print('  -> Redirect/Error')
