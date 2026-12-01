@@ -1,12 +1,12 @@
-import sqlite3
 import json
-import os
-from datetime import datetime, date, timedelta, timezone
-from typing import List, Optional, Dict, Any
-from pathlib import Path
 import logging
+import os
+import sqlite3
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
 
-from models import Deal, Strain, WeeklySnapshot, SeenDeal, MenuItem, DealStatus
+from models import Deal, SeenDeal, Strain, WeeklySnapshot
 from utils.strain_match import normalize_name
 
 logger = logging.getLogger(__name__)
@@ -198,7 +198,7 @@ class SQLiteStorage:
                 logger.info("Added cross_store_key column to favorites")
             conn.commit()
 
-    def get_seen_deal(self, deal_hash: str) -> Optional[SeenDeal]:
+    def get_seen_deal(self, deal_hash: str) -> SeenDeal | None:
         with self._get_connection() as conn:
             row = conn.execute(
                 "SELECT * FROM seen_deals WHERE hash = ?", (deal_hash,)
@@ -208,7 +208,7 @@ class SQLiteStorage:
         return None
 
     def save_seen_deal(self, deal: Deal) -> SeenDeal:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         seen = SeenDeal(
             hash=deal.hash,
             store_id=deal.store_id,
@@ -251,7 +251,7 @@ class SQLiteStorage:
         if not existing:
             return self.save_seen_deal(deal)
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         max_discount = max(existing.max_discount_pct, deal.discount_pct)
         notify_count = existing.notify_count + (1 if notify else 0)
 
@@ -319,7 +319,7 @@ class SQLiteStorage:
                 logger.error(f"Failed to save weekly snapshot: {e}")
                 return False
 
-    def get_weekly_snapshot(self, store_id: str, week_start: date) -> Optional[WeeklySnapshot]:
+    def get_weekly_snapshot(self, store_id: str, week_start: date) -> WeeklySnapshot | None:
         with self._get_connection() as conn:
             row = conn.execute(
                 "SELECT * FROM weekly_snapshots WHERE store_id = ? AND week_start = ?",
@@ -331,7 +331,7 @@ class SQLiteStorage:
                 return WeeklySnapshot.from_dict(data)
         return None
 
-    def get_latest_snapshot(self, store_id: str) -> Optional[WeeklySnapshot]:
+    def get_latest_snapshot(self, store_id: str) -> WeeklySnapshot | None:
         with self._get_connection() as conn:
             row = conn.execute("""
                 SELECT * FROM weekly_snapshots
@@ -345,7 +345,7 @@ class SQLiteStorage:
                 return WeeklySnapshot.from_dict(data)
         return None
 
-    def get_most_recent_scrape_time(self) -> Optional[datetime]:
+    def get_most_recent_scrape_time(self) -> datetime | None:
         """Return the most recent capture time across all weekly snapshots."""
         with self._get_connection() as conn:
             row = conn.execute("""
@@ -360,7 +360,7 @@ class SQLiteStorage:
                     pass
         return None
 
-    def get_store_last_scrape(self, store_id: str) -> Optional[datetime]:
+    def get_store_last_scrape(self, store_id: str) -> datetime | None:
         """When this store was last successfully scraped.
 
         Powers the per-store scrape-interval throttle; None means it has never
@@ -409,13 +409,13 @@ class SQLiteStorage:
                 (
                     store_id,
                     week_start.isoformat(),
-                    datetime.now(timezone.utc).isoformat(),
+                    datetime.now(UTC).isoformat(),
                 ),
             )
             conn.commit()
             return cursor.rowcount > 0
 
-    def save_known_store(self, store: Dict[str, Any]) -> bool:
+    def save_known_store(self, store: dict[str, Any]) -> bool:
         """Record a store added at runtime, keyed by its stable id.
 
         The id is Dutchie's dispensary id rather than the cName slug, so a
@@ -438,7 +438,7 @@ class SQLiteStorage:
                         store.get("address", ""),
                         store.get("phone", ""),
                         store.get("source", "dutchie"),
-                        datetime.now(timezone.utc).isoformat(),
+                        datetime.now(UTC).isoformat(),
                     ),
                 )
                 conn.commit()
@@ -447,7 +447,7 @@ class SQLiteStorage:
                 logger.error(f"Failed to save known store {store.get('id')!r}: {e}")
                 return False
 
-    def list_known_stores(self) -> List[Dict[str, Any]]:
+    def list_known_stores(self) -> list[dict[str, Any]]:
         """Return every store added at runtime, newest first."""
         with self._get_connection() as conn:
             rows = conn.execute(
@@ -463,7 +463,7 @@ class SQLiteStorage:
             ).fetchone()
         return row[0] if row else 0
 
-    def prune_missing_products(self, store_id: str, current_hashes: List[str]) -> int:
+    def prune_missing_products(self, store_id: str, current_hashes: list[str]) -> int:
         """Remove products for a store that are no longer in the current scrape.
 
         Guarded by PRUNE_MIN_MENU_RATIO: if the new menu is less than 50% of
@@ -535,10 +535,10 @@ class SQLiteStorage:
             conn.execute("""
                 INSERT OR REPLACE INTO store_logos (store_id, image_data, mime_type, updated_at)
                 VALUES (?, ?, ?, ?)
-            """, (store_id, image_data, mime_type, datetime.now(timezone.utc).isoformat()))
+            """, (store_id, image_data, mime_type, datetime.now(UTC).isoformat()))
             conn.commit()
 
-    def get_store_logo(self, store_id: str) -> Optional[bytes]:
+    def get_store_logo(self, store_id: str) -> bytes | None:
         with self._get_connection() as conn:
             row = conn.execute(
                 "SELECT image_data FROM store_logos WHERE store_id = ?", (store_id,)
@@ -550,10 +550,10 @@ class SQLiteStorage:
             conn.execute("""
                 INSERT OR REPLACE INTO product_images (url_hash, image_data, mime_type, updated_at)
                 VALUES (?, ?, ?, ?)
-            """, (url_hash, image_data, mime_type, datetime.now(timezone.utc).isoformat()))
+            """, (url_hash, image_data, mime_type, datetime.now(UTC).isoformat()))
             conn.commit()
 
-    def get_product_image(self, url_hash: str) -> Optional[bytes]:
+    def get_product_image(self, url_hash: str) -> bytes | None:
         with self._get_connection() as conn:
             row = conn.execute(
                 "SELECT image_data FROM product_images WHERE url_hash = ?", (url_hash,)
@@ -562,12 +562,12 @@ class SQLiteStorage:
 
     # ---- strains ----
 
-    def get_strain(self, normalized_name: str) -> Optional[Strain]:
+    def get_strain(self, normalized_name: str) -> Strain | None:
         """Look up a cached strain by its normalised name."""
         row = self._get_strain_row(normalized_name)
         return self._strain_from_row(row) if row else None
 
-    def get_strains(self, normalized_names: List[str]) -> dict:
+    def get_strains(self, normalized_names: list[str]) -> dict:
         """Look up many cached strains in one pass, keyed by normalised name."""
         if not normalized_names:
             return {}
@@ -634,7 +634,7 @@ class SQLiteStorage:
             mapping[row["hash"]] = row["strain_name"]
         return mapping
 
-    def get_strain_rows_for_names(self, names: List[str]) -> List[Strain]:
+    def get_strain_rows_for_names(self, names: list[str]) -> list[Strain]:
         """Return cached strains whose display name matches any of `names`."""
         if not names:
             return []
@@ -654,7 +654,7 @@ class SQLiteStorage:
             ).fetchone()
 
     @staticmethod
-    def _strain_from_row(row) -> Optional[Strain]:
+    def _strain_from_row(row) -> Strain | None:
         if not row:
             return None
         data = dict(row)
@@ -674,9 +674,9 @@ class SQLiteStorage:
 
     def save_strain(self, strain: Strain) -> bool:
         """Insert or refresh a strain profile, preserving lookup counts."""
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         if strain.fetched_at is None:
-            strain.fetched_at = datetime.now(timezone.utc)
+            strain.fetched_at = datetime.now(UTC)
         try:
             with self._get_connection() as conn:
                 existing = conn.execute(
@@ -709,7 +709,7 @@ class SQLiteStorage:
 
     def record_strain_miss(self, normalized_name: str) -> None:
         """Remember that a candidate produced no strain, to avoid re-querying."""
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         try:
             with self._get_connection() as conn:
                 conn.execute("""
@@ -723,7 +723,7 @@ class SQLiteStorage:
         except Exception as e:
             logger.warning(f"Failed to record strain miss for {normalized_name!r}: {e}")
 
-    def is_strain_miss(self, normalized_name: str) -> Optional[str]:
+    def is_strain_miss(self, normalized_name: str) -> str | None:
         """Return when a candidate last failed to match, or None."""
         try:
             with self._get_connection() as conn:
@@ -747,7 +747,7 @@ class SQLiteStorage:
             row = conn.execute("SELECT COUNT(*) FROM strains").fetchone()
         return row[0] if row else 0
 
-    def get_strains_needing_detail(self, limit: int = 500) -> List[Strain]:
+    def get_strains_needing_detail(self, limit: int = 500) -> list[Strain]:
         """Return cached strains whose flavour list is still empty.
 
         Leafly's search endpoint carries effects and terpenes but not flavours;
@@ -769,7 +769,7 @@ class SQLiteStorage:
             row = conn.execute("SELECT COUNT(*) FROM strain_misses").fetchone()
         return row[0] if row else 0
 
-    def get_deals_missing_strain(self, limit: int = 500) -> List[SeenDeal]:
+    def get_deals_missing_strain(self, limit: int = 500) -> list[SeenDeal]:
         """Return strain-eligible deals that have no strain attached yet."""
         with self._get_connection() as conn:
             rows = conn.execute("""
@@ -780,7 +780,7 @@ class SQLiteStorage:
             """, (limit,)).fetchall()
         return [SeenDeal.from_dict(dict(row)) for row in rows]
 
-    def set_deal_strain(self, deal_hash: str, strain_name: Optional[str]) -> bool:
+    def set_deal_strain(self, deal_hash: str, strain_name: str | None) -> bool:
         with self._get_connection() as conn:
             conn.execute(
                 "UPDATE seen_deals SET strain_name = ? WHERE hash = ?",
@@ -791,14 +791,14 @@ class SQLiteStorage:
 
     def count_fresh_strains(self, max_age_days: int = 30) -> int:
         """Number of cached strains younger than `max_age_days`."""
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=max_age_days)).isoformat()
+        cutoff = (datetime.now(UTC) - timedelta(days=max_age_days)).isoformat()
         with self._get_connection() as conn:
             row = conn.execute(
                 "SELECT COUNT(*) FROM strains WHERE fetched_at >= ?", (cutoff,)
             ).fetchone()
         return row[0] if row else 0
 
-    def get_all_seen_deals(self, store_id: Optional[str] = None) -> List[SeenDeal]:
+    def get_all_seen_deals(self, store_id: str | None = None) -> list[SeenDeal]:
         with self._get_connection() as conn:
             if store_id:
                 rows = conn.execute(
@@ -833,7 +833,7 @@ class SQLiteStorage:
 
     def add_favorite(self, store_id: str, product_id: str, cross_store_key: str = None) -> bool:
         """Add a product to favorites. If cross_store_key provided, favorites all stores carrying it."""
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         with self._get_connection() as conn:
             if cross_store_key:
                 # Favorite all stores carrying this product (same cross_store_key in seen_deals)
@@ -871,7 +871,7 @@ class SQLiteStorage:
             conn.commit()
         return True
 
-    def get_favorites(self) -> List[Dict[str, Any]]:
+    def get_favorites(self) -> list[dict[str, Any]]:
         """Get all favorited products with their details."""
         with self._get_connection() as conn:
             rows = conn.execute("""
@@ -904,7 +904,7 @@ class SQLiteStorage:
 
     def record_price_history(self, deal: Deal) -> bool:
         """Record a price point for a product."""
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         with self._get_connection() as conn:
             conn.execute(
                 """
@@ -916,7 +916,7 @@ class SQLiteStorage:
             conn.commit()
         return True
 
-    def get_price_history(self, store_id: str, product_id: str, limit: int = 100) -> List[Dict[str, Any]]:
+    def get_price_history(self, store_id: str, product_id: str, limit: int = 100) -> list[dict[str, Any]]:
         """Get price history for a product."""
         with self._get_connection() as conn:
             rows = conn.execute(
