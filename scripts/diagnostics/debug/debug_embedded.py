@@ -1,6 +1,7 @@
-import cloudscraper
-import re
 import json
+import re
+
+import cloudscraper
 
 scraper = cloudscraper.create_scraper(browser='chrome')
 
@@ -14,7 +15,7 @@ if next_data_match:
     data = json.loads(next_data_match.group(1))
     apollo_state = data.get('props', {}).get('pageProps', {}).get('initialApolloState', {})
     
-    print(f"\nApollo state keys (first 20):")
+    print("\nApollo state keys (first 20):")
     for key in list(apollo_state.keys())[:20]:
         val = apollo_state[key]
         if isinstance(val, dict):
