@@ -21,9 +21,10 @@ while a wrong one would show someone the wrong effects and potency.
 
 import logging
 import re
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from models import Strain
 from utils.categories import canonical_category, main_category
@@ -181,7 +182,7 @@ def _is_noise(segment: str) -> bool:
     return False
 
 
-def _strip_brand(name: str, brand: Optional[str]) -> str:
+def _strip_brand(name: str, brand: str | None) -> str:
     """Remove a leading brand label from a product name.
 
     Two guards matter here:
@@ -244,7 +245,7 @@ def _strip_brand(name: str, brand: Optional[str]) -> str:
     return working
 
 
-def extract_candidates(name: str, brand: Optional[str] = None) -> List[str]:
+def extract_candidates(name: str, brand: str | None = None) -> list[str]:
     """Return plausible strain names from a product name, best guess first.
 
     Every dispensary in this project names products differently, so the whole
@@ -260,7 +261,7 @@ def extract_candidates(name: str, brand: Optional[str] = None) -> List[str]:
     if not working.strip():
         return []
 
-    candidates: List[str] = []
+    candidates: list[str] = []
     seen = set()
 
     def offer(value: str):
@@ -317,7 +318,7 @@ class ResolutionStats:
     from_leafly: int = 0
     api_calls: int = 0
     failed: int = 0
-    samples: List[tuple] = field(default_factory=list)
+    samples: list[tuple] = field(default_factory=list)
 
     def record(self, name: str, resolved: bool):
         self.looked_up += 1
@@ -353,9 +354,9 @@ class StrainResolver:
     def __init__(
         self,
         storage,
-        client: Optional[LeaflyClient] = None,
+        client: LeaflyClient | None = None,
         enabled: bool = True,
-        categories: Optional[Sequence[str]] = None,
+        categories: Sequence[str] | None = None,
         match_threshold: float = 0.6,
         cache_days: int = 30,
     ):
@@ -364,7 +365,7 @@ class StrainResolver:
         self.enabled = enabled
         self.categories = set(categories or [])
         self.cache_days = cache_days
-        self._memory_cache: Dict[str, Optional[Strain]] = {}
+        self._memory_cache: dict[str, Strain | None] = {}
 
     # ---- public API ----
 
@@ -386,10 +387,10 @@ class StrainResolver:
     def resolve_for_product(
         self,
         name: str,
-        brand: Optional[str] = None,
+        brand: str | None = None,
         category: str = "",
-        stats: Optional[ResolutionStats] = None,
-    ) -> Optional[Strain]:
+        stats: ResolutionStats | None = None,
+    ) -> Strain | None:
         """Resolve the strain for a single product, or None."""
         if not self.enabled or not name:
             return None
@@ -403,7 +404,7 @@ class StrainResolver:
                 return strain
         return None
 
-    def resolve(self, candidate: str, stats: Optional[ResolutionStats] = None) -> Optional[Strain]:
+    def resolve(self, candidate: str, stats: ResolutionStats | None = None) -> Strain | None:
         """Resolve one candidate name against the caches, then Leafly."""
         if not self.enabled:
             return None
@@ -443,8 +444,8 @@ class StrainResolver:
         return None
 
     def _resolve_from_leafly(
-        self, candidate: str, stats: Optional[ResolutionStats] = None
-    ) -> Optional[Strain]:
+        self, candidate: str, stats: ResolutionStats | None = None
+    ) -> Strain | None:
         if stats:
             stats.api_calls += 1
         hits = self.client.search_hits(candidate, take=10)
@@ -494,7 +495,7 @@ class StrainResolver:
         if not isinstance(value, datetime):
             return None
         if value.tzinfo is None:
-            return value.replace(tzinfo=timezone.utc)
+            return value.replace(tzinfo=UTC)
         return value
 
     def _is_stale(self, strain: Strain) -> bool:
@@ -503,26 +504,26 @@ class StrainResolver:
         fetched_at = self._as_utc(strain.fetched_at)
         if fetched_at is None:
             return True
-        age = datetime.now(timezone.utc) - fetched_at
+        age = datetime.now(UTC) - fetched_at
         return age > timedelta(days=self.cache_days)
 
-    def _is_miss_stale(self, attempted_at: Optional[str]) -> bool:
+    def _is_miss_stale(self, attempted_at: str | None) -> bool:
         if not attempted_at:
             return True
         attempted = self._as_utc(attempted_at)
         if attempted is None:
             return True
         return (
-            datetime.now(timezone.utc) - attempted
+            datetime.now(UTC) - attempted
             > timedelta(days=self.cache_days)
         )
 
 
 def enrich_deals(
     deals: Iterable[Any],
-    resolver: Optional[StrainResolver],
-    stats: Optional[ResolutionStats] = None,
-) -> List[Any]:
+    resolver: StrainResolver | None,
+    stats: ResolutionStats | None = None,
+) -> list[Any]:
     """Attach matched strain names to deals in place, returning them."""
     if resolver is None:
         return list(deals)
