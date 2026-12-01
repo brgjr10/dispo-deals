@@ -10,10 +10,8 @@ The canonical forms below are the ones the live Dutchie data uses, so nothing
 that is already consistent gets renamed.
 """
 
-import os
 import re
 from pathlib import Path
-from typing import Dict, Optional
 
 from config import Config
 
@@ -1500,10 +1498,10 @@ MAIN_REMAP = {
 # shopify/bigcartel/magento/woocommerce/fourthwall are ecommerce (hardware).
 CANNABIS_VAPE_SCRAPERS = {"dutchie", "sweed"}
 
-_STORE_SCRAPER_CACHE: Dict[str, Optional[str]] = {}
+_STORE_SCRAPER_CACHE: dict[str, str | None] = {}
 
 
-def _store_scraper(store_id: str) -> Optional[str]:
+def _store_scraper(store_id: str) -> str | None:
     """The scraper type for a store, lazily loaded from config.yaml and cached.
 
     Returns None for stores not in config.yaml (e.g. test fixtures), in which
@@ -1562,7 +1560,7 @@ def _strain_type_from_name(name: str) -> str:
 VAPE_HARDWARE_BRANDS = {
     "puffco", "focusv", "focus v", "drdabber", "dr dabber",
     "pulsar", "gpen", "g pen", "kvnthd", "kvlthd", "linx",
-    "boundary", "dr dabber",
+    "boundary",
 }
 
 
@@ -1720,14 +1718,14 @@ _CAP_NAME_RE = re.compile(
 )
 
 
-def _subcategory_patterns() -> Dict[str, list]:
+def _subcategory_patterns() -> dict[str, list]:
     """Match keys for each canonical main's known subcategories.
 
     The subcategory alias keys already encode the singular, plural and unhyphen
     spellings a store might type, so they are reused directly as match keys.
     The longest match wins so the most specific shelf is chosen.
     """
-    index: Dict[str, list] = {}
+    index: dict[str, list] = {}
     for (main_key, sub_alias), canonical in SUBCATEGORY_ALIASES.items():
         key = category_key(sub_alias)
         if key:
