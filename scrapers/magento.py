@@ -13,12 +13,12 @@ search term instead.
 
 import logging
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any
 from urllib.parse import urlparse
 
-from scrapers.base import BaseScraper
-from models import Deal, StoreConfig
 from config import Config
+from models import Deal, StoreConfig
+from scrapers.base import BaseScraper
 from utils.categories import canonical_category
 
 logger = logging.getLogger(__name__)
@@ -84,12 +84,12 @@ class MagentoScraper(BaseScraper):
     }
     """
 
-    def fetch_menu(self) -> List[Deal]:
+    def fetch_menu(self) -> list[Deal]:
         base = self._base_url()
         if not base:
             return []
 
-        deals: List[Deal] = []
+        deals: list[Deal] = []
 
         category_uid = self._resolve_category_uid(base)
         if category_uid:
@@ -134,7 +134,7 @@ class MagentoScraper(BaseScraper):
         )
         return deals
 
-    def _graphql(self, base: str, query: str, variables: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def _graphql(self, base: str, query: str, variables: dict[str, Any]) -> dict[str, Any] | None:
         response = self._make_request(
             "POST",
             f"{base}/graphql",
@@ -155,13 +155,13 @@ class MagentoScraper(BaseScraper):
             return None
         return payload.get("data")
 
-    def _resolve_category_uid(self, base: str) -> Optional[str]:
+    def _resolve_category_uid(self, base: str) -> str | None:
         """The category id behind the configured collection URL, if there is one."""
         path = urlparse(self.store_config.url or "").path.strip("/")
         if not path:
             return None
         # A collection page ends in .html; the stored url_path does not.
-        path = path[:-5] if path.endswith(".html") else path
+        path = path.removesuffix(".html")
 
         data = self._graphql(base, self.CATEGORY_QUERY, {"path": path})
         items = (data or {}).get("categories", {}).get("items") or []
@@ -174,7 +174,7 @@ class MagentoScraper(BaseScraper):
         if not path:
             return ""
         segment = path.split("/")[-1]
-        return segment[:-5] if segment.endswith(".html") else segment
+        return segment.removesuffix(".html")
 
     def _fetch_by_category(self, base: str, uid: str, page: int) -> tuple:
         data = self._graphql(
@@ -208,7 +208,7 @@ class MagentoScraper(BaseScraper):
                 deals.append(deal)
         return deals, len(items)
 
-    def _to_deal(self, product: Dict[str, Any], base: str) -> Optional[Deal]:
+    def _to_deal(self, product: dict[str, Any], base: str) -> Deal | None:
         """Turn one Magento product record into a Deal.
 
         A sale is ``regular_price`` being set and higher than ``final_price``,
@@ -276,7 +276,7 @@ class MagentoScraper(BaseScraper):
             if str(term).strip()
         )
 
-    def fetch_logo(self) -> Optional[bytes]:
+    def fetch_logo(self) -> bytes | None:
         """No logo: these sources are accessory and apparel brands, and the
         dashboard keeps a generic mark rather than blocking on a logo fetch."""
         return None
