@@ -1,13 +1,11 @@
-import os
-import sys
 import logging
+import sys
 
 logging.basicConfig(level=logging.DEBUG, format='%(name)s - %(levelname)s - %(message)s')
 
 sys.path.insert(0, r'\\zimaserver\ZimaOS-HD\AppData\Projects\dispo-deals')
 
 from config import Config
-from models import StoreConfig
 from scrapers.dutchie import DutchieScraper
 
 # Load config from file
