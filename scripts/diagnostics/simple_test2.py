@@ -1,6 +1,7 @@
-import cloudscraper
-import re
 import json
+import re
+
+import cloudscraper
 
 scraper = cloudscraper.create_scraper(browser='chrome')
 url = 'https://www.cultureofakron.com/shop'
