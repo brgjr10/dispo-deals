@@ -15,12 +15,12 @@ in by JavaScript after page load.
 import json
 import logging
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any
 from urllib.parse import urljoin, urlparse
 
-from scrapers.base import BaseScraper
-from models import Deal, StoreConfig
 from config import Config
+from models import Deal, StoreConfig
+from scrapers.base import BaseScraper
 from utils.categories import canonical_category
 
 logger = logging.getLogger(__name__)
@@ -31,11 +31,11 @@ class ShoplightspeedScraper(BaseScraper):
 
     MAX_PAGES = 40
 
-    def fetch_menu(self) -> List[Deal]:
-        deals: List[Deal] = []
+    def fetch_menu(self) -> list[Deal]:
+        deals: list[Deal] = []
         seen_urls = set()
         # Track seen product IDs per category to detect pagination loops
-        seen_per_category: Dict[str, set] = {}
+        seen_per_category: dict[str, set] = {}
 
         for url, category in self._collection_pages():
             response = self._make_request("GET", url)
@@ -71,7 +71,7 @@ class ShoplightspeedScraper(BaseScraper):
         )
         return deals
 
-    def _fetch_ajax_inventory(self, page_url: str) -> Dict:
+    def _fetch_ajax_inventory(self, page_url: str) -> dict:
         """Fetch the AJAX endpoint for a collection page to get inventory data.
 
         The AJAX URL is derived from the page URL by replacing .html with .ajax
@@ -110,7 +110,7 @@ class ShoplightspeedScraper(BaseScraper):
                 logger.debug(f"Failed to parse AJAX response from {ajax_url}")
         return {}
 
-    def _collection_pages(self) -> List[tuple[str, str]]:
+    def _collection_pages(self) -> list[tuple[str, str]]:
         """Discover and return all category collection URLs with their categories.
 
         First fetches the configured URL to find category filter links,
@@ -183,7 +183,7 @@ class ShoplightspeedScraper(BaseScraper):
 
         return all_pages
 
-    def _parse_page(self, html: str, base: str, inventory: Dict[str, bool], category: str) -> List[Deal]:
+    def _parse_page(self, html: str, base: str, inventory: dict[str, bool], category: str) -> list[Deal]:
         try:
             from bs4 import BeautifulSoup
         except Exception:
@@ -197,7 +197,7 @@ class ShoplightspeedScraper(BaseScraper):
                 deals.append(deal)
         return deals
 
-    def _card_to_deal(self, card, base: str, inventory: Dict[str, bool], category: str) -> Optional[Deal]:
+    def _card_to_deal(self, card, base: str, inventory: dict[str, bool], category: str) -> Deal | None:
         link = card.select_one("a.product-block-title, a.product-grid-img-holder")
         if not link or not link.get("href"):
             return None
@@ -255,7 +255,7 @@ class ShoplightspeedScraper(BaseScraper):
             brand=brand_el.get_text(strip=True) if brand_el else "",
         )
 
-    def fetch_logo(self) -> Optional[bytes]:
+    def fetch_logo(self) -> bytes | None:
         configured = self.store_config.logo_url
         if not configured:
             return None
