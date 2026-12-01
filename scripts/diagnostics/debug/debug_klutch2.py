@@ -20,6 +20,6 @@ for link in collection_links[:20]:
 nav = soup.find('nav')
 if nav:
     nav_links = nav.find_all('a', href=True)
-    print(f'\nNav links:')
+    print('\nNav links:')
     for link in nav_links[:20]:
         print(f'  {link.get("href")} - {link.get_text(strip=True)[:50]}')
