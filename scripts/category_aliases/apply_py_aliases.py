@@ -9,7 +9,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import gen_categories as g  # noqa: E402
+import gen_categories as g
 
 PATH = os.path.join(g.PROJECT_ROOT, "utils", "categories.py")
 
