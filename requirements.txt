@@ -1,5 +1,5 @@
 requests==2.34.2
-PyYAML==6.0
+PyYAML==6.0.4
 beautifulsoup4==4.15.0
 Pillow==13.0.0
 schedule==1.2.0
