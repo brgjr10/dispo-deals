@@ -179,6 +179,18 @@ class Deal:
         return hashlib.sha256(key.encode()).hexdigest()[:16]
 
     @property
+    def dedupe_key(self) -> str:
+        """SHA256(normalized_name + normalized_brand + unit_size) truncated to 16 chars."""
+        from server.scrapers.dedupe import compute_dedupe_key
+        return compute_dedupe_key(self)
+
+    @property
+    def cross_store_key(self) -> str:
+        """SHA256(dedupe_key + store_id) truncated to 16 chars."""
+        from server.scrapers.dedupe import compute_cross_store_key
+        return compute_cross_store_key(self.dedupe_key, self.store_id)
+
+    @property
     def is_deal(self) -> bool:
         """True when this product is actually discounted.
 
@@ -211,6 +223,8 @@ class Deal:
             "brand": self.brand,
             "strain_name": self.strain_name,
             "hash": self.hash,
+            "dedupe_key": self.dedupe_key,
+            "cross_store_key": self.cross_store_key,
             "savings": self.savings,
         }
 
@@ -297,6 +311,8 @@ class SeenDeal:
     first_seen: datetime
     last_notified: datetime
     notify_count: int = 1
+    dedupe_key: str = ""
+    cross_store_key: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -317,6 +333,8 @@ class SeenDeal:
             "weight": self.weight,
             "brand": self.brand,
             "strain_name": self.strain_name,
+            "dedupe_key": self.dedupe_key,
+            "cross_store_key": self.cross_store_key,
             "first_seen": self.first_seen.isoformat(),
             "last_notified": self.last_notified.isoformat(),
             "notify_count": self.notify_count,
@@ -342,6 +360,8 @@ class SeenDeal:
             weight=data.get("weight"),
             brand=data.get("brand"),
             strain_name=data.get("strain_name"),
+            dedupe_key=data.get("dedupe_key", ""),
+            cross_store_key=data.get("cross_store_key", ""),
             first_seen=datetime.fromisoformat(data["first_seen"]),
             last_notified=datetime.fromisoformat(data["last_notified"]),
             notify_count=data.get("notify_count", 1),

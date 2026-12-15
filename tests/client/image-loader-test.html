@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Image Loader Test</title>
+<link rel="stylesheet" href="../../client/css/image-placeholders.css">
+<style>
+  body { font-family: sans-serif; padding: 20px; background: #0d1117; color: #e6edf3; }
+  .deal-card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; overflow: hidden; }
+  .deal-card-header { position: relative; aspect-ratio: 1/1; overflow: hidden; background: #0d1117; }
+  .deal-image { width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  .deal-image.loaded { opacity: 1; }
+</style>
+</head>
+<body>
+<h1>Image Loader Test</h1>
+<div class="product-grid" id="productGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px;"></div>
+
+<script type="module">
+import { loadImage, generateLQIP } from '../../client/js/image-loader.js';
+
+// Generate mock deals with dominant colors
+const mockDeals = Array.from({ length: 10 }, (_, i) => ({
+  hash: `deal-${i}`,
+  name: `Deal ${i}`,
+  brand: `Brand ${i % 5}`,
+  category: `Category ${i % 3}`,
+  store_id: `store-${i % 2}`,
+  sale_price: 10 + (i % 50),
+  original_price: 15 + (i % 50),
+  discount_pct: i % 30,
+  is_deal: i % 3 === 0,
+  in_stock: i % 4 !== 0,
+  thc_pct: 15 + (i % 20),
+  image_key: `img-${i}`,
+  weight: '3.5g',
+  subcategory: 'Flower',
+  dominant_color: `hsl(${(i * 37) % 360}, 50%, 40%)`
+}));
+
+// Create data URI images that match the dominant colors for testing
+function createImageDataURI(color) {
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+      <rect width="400" height="400" fill="${color}"/>
+    </svg>
+  `.trim();
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+const grid = document.getElementById('productGrid');
+
+mockDeals.forEach((deal, index) => {
+  const card = document.createElement('div');
+  card.className = 'deal-card';
+  card.setAttribute('data-deal-hash', deal.hash);
+  
+  // Generate LQIP from dominant color
+  const lqip = generateLQIP(deal.dominant_color);
+  // Use a data URI for the actual image that will load successfully
+  const imageSrc = createImageDataURI(deal.dominant_color);
+  
+  card.innerHTML = `
+    <div class="deal-card-header">
+      <img class="deal-image" 
+           data-src="${imageSrc}" 
+           data-lqip="${lqip}" 
+           alt="${deal.name}" 
+           decoding="async">
+    </div>
+    <div class="deal-info" style="padding: 12px;">
+      <div class="deal-name" style="font-weight: 600; margin-bottom: 4px;">${deal.name}</div>
+      <div class="deal-price" style="color: #3fb950; font-weight: 700; font-size: 18px;">$${deal.sale_price.toFixed(2)}</div>
+    </div>
+  `;
+  
+  grid.appendChild(card);
+});
+
+// Initialize image loader for all deal images
+// This runs synchronously, creating placeholders before images start loading
+const images = document.querySelectorAll('#productGrid .deal-image');
+images.forEach((img, index) => {
+  const src = img.dataset.src;
+  const lqip = img.dataset.lqip;
+  const highPriority = index < 4;
+  loadImage(img, src, lqip, { highPriority });
+});
+
+// Signal that initialization is complete
+window.imageLoaderReady = true;
+window.mockDeals = mockDeals;
+</script>
+</body>
+</html>

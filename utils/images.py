@@ -114,9 +114,57 @@ class _PinnedHTTPSConnection(_PinnedConnectionMixin, HTTPSConnection):
 class _PinnedHTTPConnectionPool(urllib3.HTTPConnectionPool):
     ConnectionCls = _PinnedHTTPConnection
 
+    def __init__(self, *args, _pinned_ip=None, pinned_ip=None, **kwargs):
+        # Extract _pinned_ip/pinned_ip from conn_kw before passing to parent
+        self._pinned_ip = _pinned_ip or pinned_ip
+        # Also store in conn_kw for backward compatibility
+        if self._pinned_ip is not None:
+            kwargs["pinned_ip"] = self._pinned_ip
+        super().__init__(*args, **kwargs)
+
+    def _new_conn(self):
+        # Pass _pinned_ip to connection class
+        conn = self.ConnectionCls(
+            host=self.host,
+            port=self.port,
+            timeout=self.timeout.connect_timeout,
+            pinned_ip=self._pinned_ip,
+            **self.conn_kw,
+        )
+        return conn
+
 
 class _PinnedHTTPSConnectionPool(urllib3.HTTPSConnectionPool):
     ConnectionCls = _PinnedHTTPSConnection
+
+    def __init__(self, *args, _pinned_ip=None, pinned_ip=None, **kwargs):
+        self._pinned_ip = _pinned_ip or pinned_ip
+        if self._pinned_ip is not None:
+            kwargs["pinned_ip"] = self._pinned_ip
+        super().__init__(*args, **kwargs)
+
+    def _new_conn(self):
+        conn = self.ConnectionCls(
+            host=self.host,
+            port=self.port,
+            timeout=self.timeout.connect_timeout,
+            pinned_ip=self._pinned_ip,
+            **self.conn_kw,
+        )
+        return conn
+
+    # Backward compatibility for deprecated get_connection
+    def get_connection(self, url, proxies=None):
+        from urllib.parse import urlparse
+        from requests import PreparedRequest
+        
+        # Create a mock request object for get_connection_with_tls_context
+        request = PreparedRequest()
+        request.prepare_url(url, None)
+        request.prepare_method("GET")
+        
+        # get_connection_with_tls_context expects verify and cert
+        return self.get_connection_with_tls_context(request, verify=True, proxies=proxies, cert=None)
 
 
 class _PinnedHTTPAdapter(requests.adapters.HTTPAdapter):
@@ -127,11 +175,27 @@ class _PinnedHTTPAdapter(requests.adapters.HTTPAdapter):
     either - each hop is resolved and checked again on its own.
     """
 
-    def get_connection(self, url, proxies=None):
-        parsed = urlparse(url)
+    def init_poolmanager(self, connections, maxsize, block=False, **pool_kwargs):
+        # Override to use custom connection pool classes that pin to validated IPs
+        self.poolmanager = urllib3.PoolManager(
+            num_pools=connections,
+            maxsize=maxsize,
+            block=block,
+            **pool_kwargs,
+        )
+        # Replace the pool classes with our custom ones
+        self.poolmanager.pool_classes_by_scheme = {
+            "http": _PinnedHTTPConnectionPool,
+            "https": _PinnedHTTPSConnectionPool,
+        }
+
+    def get_connection_with_tls_context(self, request, verify, proxies=None, cert=None):
+        # Validate host before creating connection (called for each request/redirect)
+        from urllib.parse import urlparse
+        parsed = urlparse(request.url)
         host = parsed.hostname
         if not host:
-            raise requests.exceptions.InvalidURL(f"No host in {url!r}")
+            raise requests.exceptions.InvalidURL(f"No host in {request.url!r}")
 
         ok, pinned_ip = _host_resolves_only_to_public(host)
         if not ok:
@@ -139,22 +203,61 @@ class _PinnedHTTPAdapter(requests.adapters.HTTPAdapter):
                 f"Refusing to download from {host!r}: not a public address"
             )
 
-        # The pool keeps the hostname, so urllib3 sends the right Host header
-        # and verifies the certificate against the right name; only the socket
-        # is aimed at the validated address.
-        if parsed.scheme == "https":
-            return _PinnedHTTPSConnectionPool(
-                host,
-                parsed.port or 443,
-                pinned_ip=pinned_ip,
-                cert_reqs="CERT_REQUIRED",
-                assert_hostname=host,
+        # Build connection pool key attributes
+        try:
+            host_params, pool_kwargs = self.build_connection_pool_key_attributes(
+                request, verify, cert
             )
-        return _PinnedHTTPConnectionPool(
-            host,
-            parsed.port or 80,
-            pinned_ip=pinned_ip,
-        )
+        except ValueError as e:
+            raise requests.exceptions.InvalidURL(e, request=request)
+
+        # Create pool directly with pinned_ip as conn_kw (bypassing PoolKey)
+        scheme = parsed.scheme
+        port = parsed.port or (443 if scheme == "https" else 80)
+        
+        pool_class = _PinnedHTTPSConnectionPool if scheme == "https" else _PinnedHTTPConnectionPool
+        
+        proxy = requests.adapters.select_proxy(request.url, proxies)
+        if proxy:
+            proxy = requests.adapters.prepend_scheme_if_needed(proxy, "http")
+            proxy_url = urllib3.util.parse_url(proxy)
+            if not proxy_url.host:
+                raise requests.exceptions.InvalidProxyURL(
+                    "Please check proxy URL. It is malformed and could be missing the host."
+                )
+            proxy_manager = self.proxy_manager_for(proxy)
+            # Use proxy manager's poolmanager with our custom pool class
+            conn = proxy_manager.poolmanager.connection_from_context({
+                **host_params,
+                "scheme": scheme,
+                "host": host,
+                "port": port,
+            })
+            # Manually set the pinned_ip on the pool
+            conn._pinned_ip = pinned_ip
+        else:
+            # Create pool directly
+            conn = pool_class(
+                host=host,
+                port=port,
+                **pool_kwargs,
+                _pinned_ip=pinned_ip,
+            )
+
+        return conn
+
+    # Backward compatibility for deprecated get_connection
+    def get_connection(self, url, proxies=None):
+        from urllib.parse import urlparse
+        from requests import PreparedRequest
+        
+        # Create a mock request object for get_connection_with_tls_context
+        request = PreparedRequest()
+        request.prepare_url(url, None)
+        request.prepare_method("GET")
+        
+        # get_connection_with_tls_context expects verify and cert
+        return self.get_connection_with_tls_context(request, verify=True, proxies=proxies, cert=None)
 
 
 def download_image(url: str, timeout: int = 15) -> bytes | None:

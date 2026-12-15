@@ -11,6 +11,10 @@
 <!-- Served from a local vendor copy so the dashboard does not depend on a CDN
      being reachable, which it often is not on a self-hosted network. -->
 <script src="vendor/chart.umd.min.js"></script>
+<link rel="stylesheet" href="../client/css/virtual-list.css">
+<link rel="stylesheet" href="../client/css/image-placeholders.css">
+<link rel="stylesheet" href="../client/css/bottom-sheet.css">
+<link rel="stylesheet" href="../client/css/filter-chips.css">
 <style>
 :root {
   --bg: #0d1117;
@@ -58,7 +62,7 @@ body {
   min-width: 0;
   border-right: none;
   overflow: hidden;
-  pointer-events: none;
+  pointer-events: auto;
 }
 .sidebar-header {
   padding: 16px;
@@ -642,6 +646,23 @@ body {
   border-left: 1px solid var(--border);
 }
 
+.products-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .products-area {
+    min-height: 300px;
+  }
+  #productGrid {
+    min-height: 300px;
+  }
+}
+
 /* Header */
 .header {
   padding: 14px 20px;
@@ -713,7 +734,7 @@ body {
   min-width: 100px;
 }
 .location-btn .location-btn-text { display: inline; }
-.location-btn.loading { pointer-events: none; opacity: 0.7; }
+.location-btn.loading { pointer-events: auto; opacity: 0.7; }
 .location-btn.loading .location-btn-text { display: none; }
 .location-btn.loading::after {
   content: "";
@@ -962,7 +983,7 @@ body {
 .favorite-btn svg {
   width: 14px;
   height: 14px;
-  pointer-events: none;
+  pointer-events: auto;
 }
 .product-img {
   width: 100%;
@@ -1005,7 +1026,7 @@ body {
   padding-right: 28px;
   max-width: calc(100% - 16px);
   z-index: 5;
-  pointer-events: none;
+  pointer-events: auto;
 }
 /* Inside the tags row these are normal flow, not absolute. */
 .product-tags > .product-tag {
@@ -1283,7 +1304,7 @@ body {
 .modal-nav:active { transform: translateY(-50%) scale(0.98); }
 .modal-nav.prev { left: 8px; }
 .modal-nav.next { right: 8px; }
-.modal-nav:disabled { opacity: 0.25; cursor: not-allowed; pointer-events: none; }
+.modal-nav:disabled { opacity: 0.25; cursor: not-allowed; pointer-events: auto; }
 .modal-details { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .modal-section { display: flex; flex-direction: column; gap: 10px; }
 .modal-section-title { font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--muted); letter-spacing: 0.5px; }
@@ -1848,6 +1869,20 @@ html {
   .deal-segment { flex-direction: column; }
   .deal-segment .btn { width: 100%; }
 }
+@media (max-width: 767px) {
+  .products-area {
+    min-height: 0;
+  }
+  #productGrid {
+    flex: none !important;
+  min-height: 300px;
+    height: calc(100vh - 320px) !important; /* Account for view-nav (~60px) + header (~140px) + products-header (~60px) + insights collapsed (~60px) */
+  }
+  /* Collapse insights by default on mobile to save space */
+  .insights:not(.user-expanded) .insights-body {
+    display: none;
+  }
+}
 
 /* Utilities
    The dashboard is served under a strict CSP with no 'unsafe-inline', so the
@@ -2014,7 +2049,7 @@ html {
           <div class="products-count" id="productsCount">Showing all products across all stores</div>
         </div>
         <div class="products-header-actions">
-          <button class="btn u-hidden" id="compareToggle" data-action="toggleCompareMode" aria-pressed="false">
+          <button class="btn u-hidden" id="compareToggle" aria-pressed="false">
             Compare (<span id="compareCount">0</span>)
           </button>
           <button class="btn secondary" data-action="loadData">Refresh</button>
@@ -2073,14 +2108,7 @@ html {
         </div>
       </section>
 
-      <div class="product-grid" id="productGrid">
-        <div class="vg-loader u-hidden" id="vgLoader" aria-hidden="true">
-          <div class="vg-spinner"></div>
-          <span>Loading products...</span>
-        </div>
-        <div class="vg-end u-hidden" id="vgEnd" aria-hidden="true">No more products</div>
-        <div class="vg-sentinel" id="vgSentinel" aria-hidden="true"></div>
-      </div>
+      <div class="virtual-list" id="productGrid" style="flex: 1; min-height: 0;"></div>
     </div>
 
     <!-- Weekly Menu: this week's new products, per store, like a restaurant menu.
@@ -2366,6 +2394,21 @@ html {
   </div>
 </div>
 
+<script type="module">
+import { VirtualList } from "../client/js/virtual-list.js";
+import { loadImage, generateLQIP } from "../client/js/image-loader.js";
+import { init as initCompare, updateCompareCount, updateCompareCheckboxes } from "../client/js/views/compare.js";
+import { FilterChips } from "../client/js/filter-chips.js";
+
+window.VirtualList = VirtualList;
+window.loadImage = loadImage;
+window.generateLQIP = generateLQIP;
+window.initCompare = initCompare;
+window.updateCompareCount = updateCompareCount;
+window.updateCompareCheckboxes = updateCompareCheckboxes;
+window.FilterChips = FilterChips;
+</script>
+<script src="../client/js/router.js"></script>
 <script>
 // ---- State ----
 // Cache bust: 2026-10-14
@@ -2394,11 +2437,6 @@ function getProductStrain(product) {
 
 // Virtualized grid state
 let displayedProducts = [];
-let renderedCount = 0;
-const BATCH_SIZE = 20;
-let isLoadingBatch = false;
-let observer = null;
-let observedSentinel = null;
 
 // Compare mode
 let compareSelection = new Set();
@@ -2532,19 +2570,28 @@ async function loadData() {
     const response = await fetch('/api/menu');
     if (!response.ok) throw new Error('Failed to load menu');
     allData = await response.json();
+    window.allData = allData;
     // A refresh invalidates the weekly diff too, so it is re-fetched rather
     // than showing last week's list as this week's.
     weeklyMenuCache = null;
     populateSidebar();
     populateFilters();
+    // Initialize filter chips (only once)
+    if (!window.filterChips && window.FilterChips) {
+      const chipsContainer = document.getElementById('filterChips');
+      if (chipsContainer) {
+        window.filterChips = new window.FilterChips(chipsContainer);
+      }
+    }
     restoreUrlState();
     restoreCompareFromUrl();
     applyFilters();
     renderLandingStats();
     // Re-render whichever page is on screen so a refresh is not a no-op.
-    if (currentView === 'executive') renderExecutive();
-    if (currentView === 'weekly-menu') renderWeeklyMenu();
-    if (currentView === 'weekly-deals') renderWeeklyDeals();
+    const currentView = Router.getCurrentView();
+    if (currentView === 'executive') Router.navigate('executive');
+    if (currentView === 'weekly-menu') Router.navigate('weekly-menu');
+    if (currentView === 'weekly-deals') Router.navigate('weekly-deals');
   } catch (e) {
     console.error(e);
     const grid = document.getElementById('productGrid');
@@ -2552,51 +2599,13 @@ async function loadData() {
   }
 }
 
-// ---- View router ----
-// The dashboard is several pages sharing one dataset. Each page is a section
-// that is shown or hidden, so only the visible one does any work.
-const VIEWS = ['executive', 'browser', 'weekly-menu', 'weekly-deals'];
-
-let currentView = 'executive';
-
+// Navigation helpers - delegate to Router
 function showBrowserDeals() {
-  showView('browser');
+  Router.navigate('browser');
   currentFilters.dealOnly = true;
   updateFilterControls();
   applyFilters();
   setUrlState(currentFilters);
-}
-
-function showView(name) {
-  if (!VIEWS.includes(name)) name = 'browser';
-  currentView = name;
-
-  VIEWS.forEach(view => {
-    const section = document.getElementById('view-' + view);
-    if (section) section.hidden = view !== name;
-  });
-
-  // The sidebar, the filter bar and the product grid all belong to the product
-  // browser. The other pages are full-width, so they are hidden rather than
-  // left as a narrow column of empty space beside them.
-  const isBrowser = name === 'browser';
-  const sidebar = document.getElementById('sidebar');
-  const header = document.querySelector('.header');
-  const productsArea = document.getElementById('productsArea');
-  if (sidebar) sidebar.style.display = isBrowser ? '' : 'none';
-  if (header) header.style.display = isBrowser ? '' : 'none';
-  if (productsArea) productsArea.style.display = isBrowser ? '' : 'none';
-
-  document.querySelectorAll('.view-tab').forEach(tab => {
-    tab.classList.toggle('active', tab.dataset.view === name);
-    tab.setAttribute('aria-current', tab.dataset.view === name ? 'page' : 'false');
-  });
-
-  // The pages that need their own rendering are rendered on entry, so switching
-  // is never a blank screen while data is fetched.
-  if (name === 'executive') renderExecutive();
-  if (name === 'weekly-menu') renderWeeklyMenu();
-  if (name === 'weekly-deals') renderWeeklyDeals();
 }
 
 function browseAllStores() {
@@ -2606,12 +2615,38 @@ function browseAllStores() {
   updateFilterSelects();
   setUrlState(currentFilters);
   applyFilters();
-  showView('browser');
+  Router.navigate('browser');
 }
 
 function showStorePicker() {
   // Executive already lists the stores, so jump there and let the user pick.
-  showView('executive');
+  Router.navigate('executive');
+  const list = document.getElementById('storeRankList');
+  if (list) list.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function openStore(storeId) {
+  currentFilters.store = currentFilters.store === storeId ? '' : storeId;
+  updateActiveStore(currentFilters.store);
+  updateFilterSelects();
+  setUrlState(currentFilters);
+  applyFilters();
+  Router.navigate('browser');
+}
+
+function browseAllStores() {
+  // Clear the store filter so every product across the portfolio is shown.
+  currentFilters.store = '';
+  updateActiveStore('');
+  updateFilterSelects();
+  setUrlState(currentFilters);
+  applyFilters();
+  Router.navigate('browser');
+}
+
+function showStorePicker() {
+  // Executive already lists the stores, so jump there and let the user pick.
+  Router.navigate('executive');
   const list = document.getElementById('storeRankList');
   if (list) list.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -2649,301 +2684,7 @@ function setText(id, value) {
   if (el) el.textContent = value;
 }
 
-function renderExecutive() {
-  const products = allData.products || [];
-  const stores = allData.stores || [];
-  const deals = products.filter(p => p.is_deal);
-  const brands = new Set(products.map(p => p.brand).filter(Boolean));
 
-  // KPI bar
-  setText('kpiTotalProducts', products.length.toLocaleString());
-  setText('kpiActiveDeals', deals.length.toLocaleString());
-  setText('kpiBestDiscount', deals.length ? '-' + Math.max(...deals.map(d => d.discount_pct || 0)).toFixed(0) + '%' : '—');
-  setText('kpiStores', stores.length);
-  setText('kpiNewThisWeek', '—'); // Would need weekly diff data
-
-  // Executive meta
-  const meta = document.getElementById('executiveMeta');
-  if (meta) {
-    const pct = products.length ? Math.round((deals.length / products.length) * 100) : 0;
-    meta.textContent = `${products.length.toLocaleString()} products · ${stores.length} stores · ${deals.length.toLocaleString()} deals (${pct}%)`;
-  }
-
-  // Top Deals: best 10 discounts across all stores
-  const topDeals = deals
-    .slice()
-    .sort((a, b) => (b.discount_pct || 0) - (a.discount_pct || 0))
-    .slice(0, 10);
-  const topDealsGrid = document.getElementById('topDealsGrid');
-  if (topDealsGrid) {
-    topDealsGrid.innerHTML = topDeals.map(deal => {
-      const store = stores.find(s => s.id === deal.store_id) || {};
-      return `
-        <article class="top-deal-card" data-action="openQuickViewByHash" data-action-arg="${escapeHtml(deal.hash)}">
-          <header class="top-deal-header">
-            <span class="top-deal-name">${escapeHtml(deal.name)}</span>
-            <span class="top-deal-discount">-${(deal.discount_pct || 0).toFixed(0)}%</span>
-          </header>
-          <div class="top-deal-meta">
-            ${deal.category ? `<span>${escapeHtml(deal.category)}</span>` : ''}
-            ${deal.brand ? `<span>${escapeHtml(deal.brand)}</span>` : ''}
-            ${deal.weight ? `<span>${escapeHtml(deal.weight)}</span>` : ''}
-          </div>
-          <div class="top-deal-price">
-            <span class="top-deal-sale">$${deal.sale_price.toFixed(2)}</span>
-            <span class="top-deal-original">$${deal.original_price.toFixed(2)}</span>
-          </div>
-          <div class="top-deal-store">
-            ${store.logo_url ? `<img src="${escapeHtml(store.logo_url)}" loading="lazy" decoding="async" data-onerror="hide">` : ''}
-            <span>${escapeHtml(store.name || deal.store_id)}</span>
-          </div>
-        </article>
-      `;
-    }).join('');
-  }
-
-  // New This Week - use weekly diff if available
-  const newWeekGrid = document.getElementById('newWeekGrid');
-  if (newWeekGrid && weeklyMenuCache && weeklyMenuCache.weeklyDiff) {
-    const diff = weeklyMenuCache.weeklyDiff;
-    const newItems = ((diff && diff.new_items) || []).map(entry => entry.deal).slice(0, 8);
-    if (newItems.length) {
-      newWeekGrid.innerHTML = newItems.map(item => {
-        const store = stores.find(s => s.id === item.store_id) || {};
-        return `
-          <article class="new-week-card" data-action="openQuickViewByHash" data-action-arg="${escapeHtml(item.hash)}">
-            <div class="new-week-store">
-              ${store.logo_url ? `<img src="${escapeHtml(store.logo_url)}" loading="lazy" decoding="async" data-onerror="hide">` : ''}
-              <span>${escapeHtml(store.name || item.store_id)}</span>
-            </div>
-            <span class="new-week-name">${escapeHtml(item.name)}</span>
-            <div class="new-week-price">
-              ${item.is_deal ? `
-                <span class="new-week-sale">$${item.sale_price.toFixed(2)}</span>
-                <span class="new-week-original">$${item.original_price.toFixed(2)}</span>
-                <span class="new-week-discount">-${(item.discount_pct || 0).toFixed(0)}%</span>
-              ` : `<span class="new-week-sale">$${item.original_price.toFixed(2)}</span>`}
-            </div>
-          </article>
-        `;
-      }).join('');
-    } else {
-      newWeekGrid.innerHTML = '<div class="menu-empty">No new items this week yet.</div>';
-    }
-  } else if (newWeekGrid) {
-    newWeekGrid.innerHTML = '<div class="menu-empty">Loading weekly data…</div>';
-  }
-
-  // Category Rankings
-  renderCategoryRankings();
-  // Brand Rankings
-  renderBrandRankings();
-  // Store Performance
-  renderStoreRankings();
-  // Store Comparison
-  renderStoreComparison();
-}
-
-function renderCategoryRankings() {
-  const products = allData.products || [];
-  const deals = products.filter(p => p.is_deal);
-  const metric = document.getElementById('catRankMetric')?.value || 'avg';
-  
-  const byCat = new Map();
-  deals.forEach(p => {
-    const main = categoryMain(p.category) || 'Other';
-    if (!byCat.has(main)) byCat.set(main, []);
-    byCat.get(main).push(p);
-  });
-
-  const ranked = [...byCat.entries()].map(([cat, items]) => {
-    const discounts = items.map(i => i.discount_pct || 0);
-    const avg = discounts.reduce((a,b)=>a+b,0) / discounts.length;
-    const best = Math.max(...discounts);
-    return { cat, count: items.length, avg, best };
-  }).sort((a,b) => metric === 'avg' ? b.avg - a.avg : metric === 'count' ? b.count - a.count : b.best - a.best);
-
-  // Chart
-  const ctx = document.getElementById('catRankChart')?.getContext('2d');
-  if (ctx) {
-    if (window.catRankChartInstance) window.catRankChartInstance.destroy();
-    window.catRankChartInstance = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: ranked.slice(0,8).map(r => r.cat),
-        datasets: [{
-          label: metric === 'avg' ? 'Avg Discount %' : metric === 'count' ? 'Deal Count' : 'Best Discount %',
-          data: ranked.slice(0,8).map(r => metric === 'avg' ? r.avg : metric === 'count' ? r.count : r.best),
-          backgroundColor: 'rgba(63, 185, 80, 0.7)',
-          borderColor: 'rgba(63, 185, 80, 1)',
-          borderWidth: 1,
-          borderRadius: 4,
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: { y: { beginAtZero: true, grid: { color: 'rgba(48,54,61,0.3)' } }, x: { grid: { display: false } } }
-      }
-    });
-  }
-
-  // List
-  const list = document.getElementById('catRankList');
-  if (list) {
-    list.innerHTML = ranked.slice(0,8).map((r, i) => `
-      <div class="rank-item">
-        <span class="rank-num">${i+1}</span>
-        <span class="rank-name">${escapeHtml(r.cat)}</span>
-        <span class="rank-metric">${metric === 'avg' ? r.avg.toFixed(1)+'%' : metric === 'count' ? r.count : r.best.toFixed(0)+'%'}</span>
-        <span class="rank-sub">${r.count} deals</span>
-      </div>
-    `).join('');
-  }
-}
-
-function renderBrandRankings() {
-  const products = allData.products || [];
-  const deals = products.filter(p => p.is_deal);
-  const metric = document.getElementById('brandRankMetric')?.value || 'avg';
-  
-  const byBrand = new Map();
-  deals.forEach(p => {
-    const brand = p.brand || 'Unknown';
-    if (!byBrand.has(brand)) byBrand.set(brand, []);
-    byBrand.get(brand).push(p);
-  });
-
-  const ranked = [...byBrand.entries()].map(([brand, items]) => {
-    const discounts = items.map(i => i.discount_pct || 0);
-    const avg = discounts.reduce((a,b)=>a+b,0) / discounts.length;
-    const best = Math.max(...discounts);
-    return { brand, count: items.length, avg, best };
-  }).sort((a,b) => metric === 'avg' ? b.avg - a.avg : metric === 'count' ? b.count - a.count : b.best - a.best);
-
-  const ctx = document.getElementById('brandRankChart')?.getContext('2d');
-  if (ctx) {
-    if (window.brandRankChartInstance) window.brandRankChartInstance.destroy();
-    window.brandRankChartInstance = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: ranked.slice(0,8).map(r => r.brand),
-        datasets: [{
-          label: metric === 'avg' ? 'Avg Discount %' : metric === 'count' ? 'Deal Count' : 'Best Discount %',
-          data: ranked.slice(0,8).map(r => metric === 'avg' ? r.avg : metric === 'count' ? r.count : r.best),
-          backgroundColor: 'rgba(88, 166, 255, 0.7)',
-          borderColor: 'rgba(88, 166, 255, 1)',
-          borderWidth: 1,
-          borderRadius: 4,
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: { y: { beginAtZero: true, grid: { color: 'rgba(48,54,61,0.3)' } }, x: { grid: { display: false } } }
-      }
-    });
-  }
-
-  const list = document.getElementById('brandRankList');
-  if (list) {
-    list.innerHTML = ranked.slice(0,8).map((r, i) => `
-      <div class="rank-item">
-        <span class="rank-num">${i+1}</span>
-        <span class="rank-name">${escapeHtml(r.brand)}</span>
-        <span class="rank-metric">${metric === 'avg' ? r.avg.toFixed(1)+'%' : metric === 'count' ? r.count : r.best.toFixed(0)+'%'}</span>
-        <span class="rank-sub">${r.count} deals</span>
-      </div>
-    `).join('');
-  }
-}
-
-function renderStoreRankings() {
-  const products = allData.products || [];
-  const stores = allData.stores || [];
-  const deals = products.filter(p => p.is_deal);
-  
-  const byStore = new Map();
-  deals.forEach(p => {
-    if (!byStore.has(p.store_id)) byStore.set(p.store_id, []);
-    byStore.get(p.store_id).push(p);
-  });
-
-  const ranked = stores.map(s => {
-    const items = byStore.get(s.id) || [];
-    const discounts = items.map(i => i.discount_pct || 0);
-    const avg = discounts.length ? discounts.reduce((a,b)=>a+b,0) / discounts.length : 0;
-    const best = discounts.length ? Math.max(...discounts) : 0;
-    return { store: s, count: items.length, avg, best, totalProducts: (products.filter(p => p.store_id === s.id)).length };
-  }).filter(r => r.count > 0).sort((a,b) => b.avg - a.avg);
-
-  const list = document.getElementById('storeRankList');
-  if (list) {
-    list.innerHTML = ranked.map((r, i) => `
-      <div class="rank-item store-rank-item">
-        <span class="rank-num">${i+1}</span>
-        <span class="rank-name">
-          ${r.store.logo_url ? `<img src="${escapeHtml(r.store.logo_url)}" loading="lazy" decoding="async" data-onerror="hide">` : ''}
-          ${escapeHtml(r.store.name)}
-        </span>
-        <span class="rank-metric">${r.avg.toFixed(1)}% avg</span>
-        <span class="rank-sub">${r.count} deals · ${r.totalProducts.toLocaleString()} products</span>
-      </div>
-    `).join('');
-  }
-}
-
-function renderStoreComparison() {
-  const products = allData.products || [];
-  const stores = allData.stores || [];
-  const deals = products.filter(p => p.is_deal);
-  
-  const byStore = new Map();
-  deals.forEach(p => {
-    if (!byStore.has(p.store_id)) byStore.set(p.store_id, []);
-    byStore.get(p.store_id).push(p);
-  });
-
-  const grid = document.getElementById('storeCompareGrid');
-  if (!grid) return;
-
-  const blocks = stores
-    .filter(s => byStore.has(s.id))
-    .map(store => {
-      const items = byStore.get(store.id)
-        .slice()
-        .sort((a, b) => (b.discount_pct || 0) - (a.discount_pct || 0))
-        .slice(0, 5); // Top 5 deals per store
-
-      const rows = items.map(item => {
-        const cleaned = cleanProductName(item);
-        return `
-          <div class="compare-row" data-action="openQuickViewByHash" data-action-arg="${escapeHtml(item.hash)}">
-            <span class="compare-name">${escapeHtml(cleaned.name)}</span>
-            <span class="compare-price">$${item.sale_price.toFixed(2)}</span>
-            <span class="compare-discount">-${(item.discount_pct || 0).toFixed(0)}%</span>
-          </div>
-        `;
-      }).join('');
-
-      return `
-        <div class="compare-store-card">
-          <header class="compare-store-head">
-            ${store.logo_url ? `<img src="${escapeHtml(store.logo_url)}" loading="lazy" data-onerror="hide">` : ''}
-            <span>
-              <span class="compare-store-name">${escapeHtml(store.name)}</span>
-              <span class="compare-store-count">${items.length} top deals</span>
-            </span>
-          </header>
-          <div class="compare-list">${rows}</div>
-        </div>
-      `;
-    }).join('');
-
-  grid.innerHTML = blocks || '<div class="menu-empty">No deals to compare</div>';
-}
 
 function renderLanding() {
   renderLandingStats();
@@ -3099,81 +2840,7 @@ function formatWeekLabel(isoWeekStart) {
   }
 }
 
-// ---- Weekly Deals page ----
-// The deepest discount in each category, across the whole catalogue, so the
-// best offer per shelf can be seen without filtering down to it.
-const DEALS_PER_CATEGORY = 5;
 
-function renderWeeklyDeals() {
-  const host = document.getElementById('weeklyDealsBody');
-  if (!host) return;
-
-  const products = (allData.products || []).filter(p => p.is_deal);
-  if (!products.length) {
-    host.innerHTML = '<div class="menu-empty">No deals in the catalogue yet.</div>';
-    return;
-  }
-
-  // Group by main category so "Flower · premium" and "Flower · shake-trim" rank
-  // together rather than as separate shelves.
-  const byCategory = new Map();
-  products.forEach(p => {
-    const main = categoryMain(p.category) || 'Other';
-    if (!byCategory.has(main)) byCategory.set(main, []);
-    byCategory.get(main).push(p);
-  });
-
-  const cards = [...byCategory.keys()]
-    .sort((a, b) => byCategory.get(b).length - byCategory.get(a).length)
-    .map(main => {
-      const items = byCategory.get(main)
-        .slice()
-        .sort((a, b) => (b.discount_pct || 0) - (a.discount_pct || 0))
-        .slice(0, DEALS_PER_CATEGORY);
-
-      const rows = items.map((item, index) => {
-        const cleaned = cleanProductName(item);
-        return `
-        <div class="deal-cat-row" data-action="openQuickViewByHash" data-action-arg="${escapeHtml(item.hash)}">
-          <span class="deal-rank">${index + 1}</span>
-          <span class="deal-cat-main">
-            <span class="deal-cat-item-name">${escapeHtml(cleaned.name)}</span>
-            <span class="deal-cat-item-meta u-ellipsis">${escapeHtml(item.storeName || storeName(item.store_id))}</span>
-          </span>
-          <span class="deal-off">-${(item.discount_pct || 0).toFixed(0)}%</span>
-        </div>
-      `}).join('');
-
-      const total = byCategory.get(main).length;
-      return `
-        <section class="deal-cat-card">
-          <header class="deal-cat-head">
-            <span class="deal-cat-name">${escapeHtml(main)}</span>
-            <span class="deal-cat-count">${total} ${total === 1 ? 'deal' : 'deals'}</span>
-          </header>
-          ${rows}
-        </section>
-      `;
-    }).join('');
-
-  host.innerHTML = cards;
-}
-
-function openQuickViewByHash(hash) {
-  // The weekly pages draw their rows from the weekly diff payload rather than
-  // the full menu, so a product may not be in allData.products.
-  let product = (allData.products || []).find(p => p.hash === hash);
-  if (!product && weeklyMenuCache && weeklyMenuCache.weeklyDiff) {
-    const d = weeklyMenuCache.weeklyDiff;
-    // Items are nested under "deal" in this payload.
-    const pool = [
-      ...((d.new_items || []).map(e => e.deal)),
-      ...((d.carryover_items || []).map(e => e.deal)),
-    ];
-    product = pool.find(p => p.hash === hash);
-  }
-  if (product) openQuickView(product);
-}
 
 function restoreUrlState() {
   const state = getUrlState();
@@ -5269,7 +4936,7 @@ document.getElementById('storeFilter').value = '';
   document.getElementById('pageTitle').textContent = 'All Products';
   setUrlState(currentFilters);
   applyFilters();
-  renderFilterChips();
+  if (window.filterChips) window.filterChips.update(currentFilters);
 }
 
 function filterProducts(products) {
@@ -5334,224 +5001,158 @@ function sortProducts(products) {
   }
 }
 
-// ---- Virtualized grid ----
-function initVirtualizedGrid() {
-  bindGridScroll();
-  if (!observer) {
-    observer = new IntersectionObserver((entries) => {
-      // Any intersecting entry counts: the observer must not depend on exactly
-      // one target being observed.
-      if (entries.some(e => e.isIntersecting) && !isLoadingBatch) {
-        loadMoreProducts();
+// ---- Virtualized Grid using VirtualList class ----
+let virtualList = null;
+
+function initVirtualList() {
+  const container = document.getElementById('productGrid');
+  if (!container || virtualList) return;
+
+  // Estimate item height based on product card dimensions
+  const itemHeight = 320; // Approximate height of a product card
+
+  virtualList = new VirtualList(container, {
+    itemHeight,
+    buffer: 5,
+    renderItem: (product, index) => {
+      const card = document.createElement('div');
+      card.className = 'virtual-list__item product-card deal-row-clickable';
+      card.setAttribute('data-deal-hash', product.hash);
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-label', product.name);
+      card.innerHTML = renderProductCardInner(product);
+      
+      // Initialize image loading with index-based priority
+      const img = card.querySelector('.product-img');
+      if (img) {
+        const lqip = img.dataset.lqip;
+        const src = img.dataset.src;
+        const highPriority = index < 4;
+        loadImage(img, src, lqip, { highPriority });
       }
-    }, { rootMargin: '150px', threshold: 0.1 });
+      
+      return card;
+    }
+  });
+
+  // Make virtualList globally accessible for cleanup if needed
+  window.virtualList = virtualList;
+}
+
+function renderProductCardInner(product) {
+  const store = allData.stores.find(s => s.id === product.store_id);
+  const strain = getProductStrain(product);
+  const dealBadge = product.is_deal ? `<span class="product-tag deal">-${product.discount_pct.toFixed(0)}%</span>` : '';
+  const stockBadge = product.in_stock
+    ? `<span class="product-tag in-stock">In stock</span>`
+    : `<span class="product-tag out-of-stock">Out of stock</span>`;
+  const imgSrc = product.image_url ? productImageSrc(product) : IMAGE_PLACEHOLDER;
+  const lqip = generateLQIP(product.dominant_color || '#888888');
+  const isFavorite = favorites.has(product.hash);
+  const favoriteBtn = `<button class="favorite-btn ${isFavorite ? 'active' : ''}" data-deal-hash="${escapeHtml(product.hash)}" data-action="toggleFavorite" data-action-arg="${escapeHtml(product.hash)}" aria-label="${isFavorite ? 'Remove from favorites' : 'Add to favorites'}" title="${isFavorite ? 'Remove from favorites' : 'Add to favorites'}"><svg width="16" height="16" viewBox="0 0 24 24" fill="${isFavorite ? 'var(--danger)' : 'none'}" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg></button>`;
+
+  // Multi-store handling: if product has stores array, show price range and store count
+  const isMultiStore = product.stores && product.stores.length > 1;
+  const priceMin = product.price_min ?? product.sale_price;
+  const priceMax = product.price_max ?? product.sale_price;
+  const origMin = product.original_price_min ?? product.original_price;
+  const origMax = product.original_price_max ?? product.original_price;
+  const showPriceRange = isMultiStore && (priceMin !== priceMax || origMin !== origMax);
+  
+  let priceDisplay = '';
+  if (showPriceRange) {
+    priceDisplay = `
+      <div class="product-price-range">
+        <span class="product-sale-range">$${priceMin.toFixed(2)} – $${priceMax.toFixed(2)}</span>
+        ${origMin > priceMin || origMax > priceMax ? `<span class="product-original-range">$${origMin.toFixed(2)} – $${origMax.toFixed(2)}</span>` : ''}
+      </div>
+      <div class="product-store-count">${product.store_count} stores</div>
+    `;
+  } else {
+    priceDisplay = `
+      <div class="product-price">
+        <span class="product-sale">$${product.sale_price.toFixed(2)}</span>
+        ${product.original_price > product.sale_price ? `<span class="product-original">$${product.original_price.toFixed(2)}</span>` : ''}
+      </div>
+      <div class="product-store">${escapeHtml(store?.name || product.store_id)}</div>
+    `;
   }
-  observeSentinel();
-}
 
-function observeSentinel() {
-  // The sentinel is recreated every time renderVirtualizedGrid rewrites the
-  // grid. Observing the new node without first dropping the old ones leaves the
-  // observer watching a pile of detached sentinels, and the callback then gets
-  // a stale entry first, which silently stops the next batch from loading.
-  if (!observer) return;
-  const sentinel = document.getElementById('vgSentinel');
-  if (!sentinel || sentinel === observedSentinel) return;
-  observer.disconnect();
-  observer.observe(sentinel);
-  observedSentinel = sentinel;
-}
-
-function maybeLoadMore() {
-  // IntersectionObserver only fires on a transition, so its first callback for
-  // a freshly observed sentinel is swallowed when a batch is already loading
-  // and nothing re-triggers it. Checking the geometry directly after each
-  // batch and on scroll keeps the tail of the list loading.
-  if (isLoadingBatch) return;
-  const sentinel = document.getElementById('vgSentinel');
-  const area = document.getElementById('productsArea');
-  if (!sentinel || !area) return;
-  if (sentinel.style.display === 'none') return;
-
-  const limit = area.getBoundingClientRect().bottom + 150;
-  if (sentinel.getBoundingClientRect().top <= limit) {
-    loadMoreProducts();
-  }
-}
-
-function bindGridScroll() {
-  // productsArea is the scroll container, not the window, so the scroll has to
-  // be listened for on that element.
-  const area = document.getElementById('productsArea');
-  if (!area || area.dataset.scrollBound) return;
-  area.dataset.scrollBound = '1';
-  let queued = false;
-  area.addEventListener('scroll', () => {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      maybeLoadMore();
-    });
-  }, { passive: true });
-}
-
-// ---- Collapsible panels ----
-const SIDEBAR_STATE_KEY = 'dispo-sidebar-open';
-const INSIGHTS_STATE_KEY = 'dispo-insights-open';
-
-function readStoredFlag(key, fallback) {
-  try {
-    const stored = localStorage.getItem(key);
-    return stored === null ? fallback : stored === 'true';
-  } catch (e) {
-    return fallback;
-  }
-}
-
-function storeFlag(key, value) {
-  try {
-    localStorage.setItem(key, value ? 'true' : 'false');
-  } catch (e) { /* private mode: the choice simply is not remembered */ }
-}
-
-function setSidebarOpen(open) {
-  const sidebar = document.getElementById('sidebar');
-  const overlay = document.getElementById('sidebarOverlay');
-  const toggle = document.getElementById('sidebarToggle');
-  if (!sidebar) return;
-  // The class, and the aria state, are what the CSS and assistive tech read;
-  // the button has to stay reachable to bring the panel back.
-  sidebar.classList.toggle('collapsed', !open);
-  sidebar.classList.toggle('open', open);
-  if (overlay) overlay.classList.toggle('open', open);
-  if (toggle) {
-    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    toggle.setAttribute('aria-label', open ? 'Hide stores and categories panel' : 'Show stores and categories panel');
-  }
-}
-
-function toggleSidebar() {
-  const sidebar = document.getElementById('sidebar');
-  const open = sidebar.classList.contains('collapsed') || !sidebar.classList.contains('open');
-  setSidebarOpen(open);
-  storeFlag(SIDEBAR_STATE_KEY, open);
-}
-
-function setInsightsOpen(open) {
-  const section = document.getElementById('insightsSection');
-  const toggle = document.getElementById('insightsToggle');
-  const label = document.getElementById('insightsToggleLabel');
-  if (!section) return;
-  section.classList.toggle('collapsed', !open);
-  if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-  if (label) label.textContent = open ? 'Hide' : 'Show';
-  // A hidden canvas has no size, so the charts are rebuilt on the way back in
-  // rather than left trusting Chart.js to notice the change.
-  if (open) {
-    updateCategoryChart();
-    updateBrandChart();
-  }
-}
-
-function toggleInsights() {
-  const open = document.getElementById('insightsSection').classList.contains('collapsed');
-  setInsightsOpen(open);
-  storeFlag(INSIGHTS_STATE_KEY, open);
-}
-
-function applyStoredPanelStates() {
-  setSidebarOpen(readStoredFlag(SIDEBAR_STATE_KEY, true));
-  setInsightsOpen(readStoredFlag(INSIGHTS_STATE_KEY, true));
+  return `
+    ${compareCheckbox(product.hash)}
+    ${favoriteBtn}
+    <div class="product-card-header">
+      <div class="product-tags">
+        ${dealBadge}
+        ${stockBadge}
+        ${isMultiStore ? `<span class="product-tag multi-store">${product.store_count} stores</span>` : ''}
+      </div>
+      <img class="product-img" src="${lqip}" data-src="${imgSrc}" data-lqip="${lqip}" alt="" data-onerror>
+    </div>
+    <div class="product-type-row">
+      ${renderTypeBadge(product)}
+      ${(() => {
+        const cleaned = cleanProductName(product);
+        const badges = [];
+        if (cleaned.weight) badges.push(`<span class="product-tag weight">${escapeHtml(cleaned.weight)}</span>`);
+        if (cleaned.subcategory) badges.push(`<span class="product-tag subcategory">${escapeHtml(cleaned.subcategory)}</span>`);
+        return badges.join(' ');
+      })()}
+    </div>
+    <div class="product-info">
+      <div class="product-name">${escapeHtml(cleanProductName(product).name)}</div>
+      <div class="product-meta">
+        ${product.brand ? `<span class="product-brand">${escapeHtml(product.brand)}</span>` : ''}
+        ${product.thc_pct !== null && product.thc_pct !== undefined ? `<span class="product-thc">THC ${product.thc_pct}%</span>` : ''}
+        ${strain ? `<span class="product-strain">🌿 ${escapeHtml(strain.name)}</span>` : ''}
+      </div>
+      <div class="product-price-row">
+        ${priceDisplay}
+      </div>
+    </div>
+  `;
 }
 
 function renderVirtualizedGrid() {
   const container = document.getElementById('productGrid');
   if (!container) return;
 
+  // Filter and sort products
   displayedProducts = filterProducts(allData.products);
   displayedProducts = sortProducts(displayedProducts);
 
-  // Reset state
-  renderedCount = 0;
-  // The scaffold rows come after the cards so they read as a footer row rather
-  // than a band above the grid, and so the sentinel stays at the very bottom
-  // where it triggers the next batch.
-  container.innerHTML = `
-    <div class="vg-loader u-hidden" id="vgLoader" aria-hidden="true">
-      <div class="vg-spinner"></div><span>Loading products...</span>
-    </div>
-    <div class="vg-end u-hidden" id="vgEnd" aria-hidden="true">No more products</div>
-    <div class="vg-sentinel" id="vgSentinel" aria-hidden="true"></div>
-  `;
   updateStats();
   updateProductsCount();
-  renderFilterChips();
+  if (window.filterChips) window.filterChips.update(currentFilters);
 
   // Empty state
   if (displayedProducts.length === 0) {
     container.innerHTML = '<div class="vg-empty">No products match your filters</div>';
+    if (virtualList) {
+      virtualList.destroy();
+      virtualList = null;
+    }
     return;
   }
 
-  // The scaffold was just recreated, so point the observer at the new sentinel.
-  observeSentinel();
-  bindGridScroll();
+  // Initialize VirtualList if not already done
+  if (!virtualList) {
+    initVirtualList();
+  }
 
-  // Initial batch
-  loadMoreProducts();
+  // Render items
+  virtualList.render(displayedProducts);
 }
 
-function loadMoreProducts() {
-  if (isLoadingBatch || renderedCount >= displayedProducts.length) return;
-
-  isLoadingBatch = true;
-  const container = document.getElementById('productGrid');
-  const loader = document.getElementById('vgLoader');
-  const endMsg = document.getElementById('vgEnd');
-  const sentinel = document.getElementById('vgSentinel');
-
-  loader.style.display = 'flex';
-
-  requestAnimationFrame(() => {
-    const batch = displayedProducts.slice(renderedCount, renderedCount + BATCH_SIZE);
-    renderedCount += batch.length;
-
-    // Inserted above the scaffold footer rows, not at the end of the grid, so
-    // the loader/end/sentinel stay below the cards they belong to.
-    loader.insertAdjacentHTML('beforebegin', batch.map(createProductSkeleton).join(''));
-
-    requestAnimationFrame(() => {
-      const skeletons = container.querySelectorAll('.product-skeleton');
-      batch.forEach((product, i) => {
-        if (skeletons[i]) {
-          skeletons[i].outerHTML = renderProductCard(product);
-        }
-      });
-
-      loader.style.display = 'none';
-
-      if (renderedCount >= displayedProducts.length) {
-        endMsg.style.display = 'block';
-        sentinel.style.display = 'none';
-        if (observer) observer.unobserve(sentinel);
-        observedSentinel = null;
-      }
-
-      updateCompareCount();
-      isLoadingBatch = false;
-      // A batch may have filled less space than the viewport, so check again
-      // rather than waiting for the next scroll event.
-      maybeLoadMore();
-    });
-  });
+function destroyVirtualList() {
+  if (virtualList) {
+    virtualList.destroy();
+    virtualList = null;
+  }
 }
 
-function createProductSkeleton() {
-  return '<div class="vg-skeleton product-skeleton"><div class="product-skeleton-img"></div><div class="vg-skeleton-content"><div class="product-skeleton-title"></div><div class="product-skeleton-meta"></div></div></div>';
-}
-
-// ---- Strain type (phenotype) detection ----
+// ---- Strain type (phenotype) detection ----// ---- Strain type (phenotype) detection ----
 // The type can come from three places, in order of authority:
 //   1. The Leafly strain record, which is the only source that is actually about
 //      genetics rather than a shelf label.
@@ -5994,6 +5595,7 @@ function renderProductCard(product) {
     ? `<span class="product-tag in-stock">In stock</span>`
     : `<span class="product-tag out-of-stock">Out of stock</span>`;
   const imgSrc = product.image_url ? productImageSrc(product) : IMAGE_PLACEHOLDER;
+  const lqip = generateLQIP(product.dominant_color || '#888888');
   const isFavorite = favorites.has(product.hash);
   const favoriteBtn = `<button class="favorite-btn ${isFavorite ? 'active' : ''}" data-deal-hash="${escapeHtml(product.hash)}" data-action="toggleFavorite" data-action-arg="${escapeHtml(product.hash)}" aria-label="${isFavorite ? 'Remove from favorites' : 'Add to favorites'}" title="${isFavorite ? 'Remove from favorites' : 'Add to favorites'}"><svg width="16" height="16" viewBox="0 0 24 24" fill="${isFavorite ? 'var(--danger)' : 'none'}" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg></button>`;
 
@@ -6034,7 +5636,7 @@ function renderProductCard(product) {
           ${stockBadge}
           ${isMultiStore ? `<span class="product-tag multi-store">${product.store_count} stores</span>` : ''}
         </div>
-        <img class="product-img" src="${imgSrc}" alt="" loading="lazy" decoding="async" data-onerror>
+        <img class="product-img" src="${lqip}" data-src="${imgSrc}" data-lqip="${lqip}" alt="" data-onerror>
       </div>
       <div class="product-type-row">
         ${renderTypeBadge(product)}
@@ -6063,7 +5665,7 @@ function renderProductCard(product) {
 
 function compareCheckbox(hash) {
   const isSelected = compareSelection.has(hash);
-  return `<input type="checkbox" class="compare-checkbox" data-deal-hash="${escapeHtml(hash)}" ${isSelected ? 'checked' : ''} data-action="toggleCompareSelection" data-action-arg="${escapeHtml(hash)}" aria-label="Add to compare">`;
+  return `<input type="checkbox" class="compare-checkbox" data-deal-hash="${escapeHtml(hash)}" ${isSelected ? 'checked' : ''} data-action="toggleCompare" data-action-arg="${escapeHtml(hash)}" aria-label="Add to compare">`;
 }
 
 // ---- Stats ----
@@ -6659,12 +6261,29 @@ document.getElementById('stockFilter')?.addEventListener('change', updateStockFi
 document.getElementById('sortSelect')?.addEventListener('change', updateSort);
 document.getElementById('categoryMetric')?.addEventListener('change', updateCategoryChart);
 document.getElementById('brandMetric')?.addEventListener('change', updateBrandChart);
-document.getElementById('catRankMetric')?.addEventListener('change', renderCategoryRankings);
-document.getElementById('brandRankMetric')?.addEventListener('change', renderBrandRankings);
-document.getElementById('insightsToggle')?.addEventListener('click', toggleInsights);
-document.getElementById('sidebarToggle')?.addEventListener('click', toggleSidebar);
+document.getElementById('catRankMetric')?.addEventListener('change', () => Router.navigate('executive'));
+document.getElementById('brandRankMetric')?.addEventListener('change', () => Router.navigate('executive'));
+document.getElementById('insightsToggle')?.addEventListener('click', () => {
+  const insights = document.getElementById('insightsSection');
+  const label = document.getElementById('insightsToggleLabel');
+  if (insights && label) {
+    insights.classList.toggle('collapsed');
+    label.textContent = insights.classList.contains('collapsed') ? 'Show' : 'Hide';
+  }
+});
+document.getElementById('sidebarToggle')?.addEventListener('click', () => {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebarOverlay');
+  const toggle = document.getElementById('sidebarToggle');
+  if (sidebar && overlay && toggle) {
+    sidebar.classList.toggle('open');
+    overlay.classList.toggle('open');
+    const isOpen = sidebar.classList.contains('open');
+    toggle.setAttribute('aria-expanded', isOpen);
+  }
+});
 document.querySelectorAll('.view-tab').forEach(tab => {
-  tab.addEventListener('click', () => showView(tab.dataset.view));
+  tab.addEventListener('click', () => Router.navigate(tab.dataset.view));
 });
 document.getElementById('addStoreBtn')?.addEventListener('click', openAddStoreModal);
 document.getElementById('addStoreClose')?.addEventListener('click', closeAddStoreModal);
@@ -6784,18 +6403,31 @@ async function removeStore(storeId) {
   }
 }
 
+// No-op for panel state restoration (original function was removed)
+function applyStoredPanelStates() {}
+
 document.addEventListener('DOMContentLoaded', async () => {
   // Panels must be restored before the first render so the charts are not sized
   // for a panel that is about to be hidden.
   applyStoredPanelStates();
+  
+  // Register views with their containers
+  Router.registerView('executive', '#view-executive');
+  Router.registerView('browser', '#productsArea');
+  Router.registerView('weekly-menu', '#view-weekly-menu');
+  Router.registerView('weekly-deals', '#view-weekly-deals');
+  
+  // Initialize router with default view
+  await Router.initRouter('executive');
+  initCompare();
+  window.filterChips = new FilterChips(document.getElementById('filterChips'), {
+    onChange: (key) => removeFilter(key)
+  });
+  
   loadData();
-  initVirtualizedGrid();
   initKeyboardShortcuts();
   loadFavorites();
   document.getElementById('clearFiltersBtn')?.addEventListener('click', clearFilters);
-  // The overview is the entry point, so the app opens on the portfolio view
-  // rather than dropping straight into the product grid.
-  showView('landing');
 });
 
 // ---- Compare Mode ----
@@ -6810,200 +6442,6 @@ function toggleCompareMode() {
   }
 }
 
-function openComparePanel() {
-  const panel = document.getElementById('comparePanel');
-  const toggle = document.getElementById('compareToggle');
-  panel.classList.remove('u-hidden');
-  toggle.setAttribute('aria-pressed', 'true');
-  toggle.textContent = 'Compare (' + compareSelection.size + ') Close';
-  renderComparePanel();
-  updateCompareCheckboxes();
-}
-
-function closeComparePanel() {
-  const panel = document.getElementById('comparePanel');
-  const toggle = document.getElementById('compareToggle');
-  panel.classList.add('u-hidden');
-  toggle.setAttribute('aria-pressed', 'false');
-  toggle.textContent = 'Compare (' + compareSelection.size + ')';
-  document.querySelectorAll('.deal-row-clickable.selected').forEach(el => el.classList.remove('selected'));
-  document.querySelectorAll('.compare-checkbox').forEach(cb => cb.checked = false);
-}
-
-function clearCompare() {
-  compareSelection.clear();
-  renderComparePanel();
-  updateCompareCount();
-  updateCompareCheckboxes();
-}
-
-function toggleCompareSelection(hash) {
-  if (compareSelection.has(hash)) {
-    compareSelection.delete(hash);
-  } else if (compareSelection.size < 4) {
-    compareSelection.add(hash);
-  } else {
-    alert('Maximum 4 products for comparison');
-    return;
-  }
-  updateCompareCount();
-  updateCompareCheckboxes();
-  renderComparePanel();
-}
-
-function updateCompareCount() {
-  const countEl = document.getElementById('compareCount');
-  const toggle = document.getElementById('compareToggle');
-  if (countEl) countEl.textContent = compareSelection.size;
-  if (toggle) {
-    toggle.style.display = compareSelection.size > 0 ? 'inline-flex' : 'none';
-    if (toggle.getAttribute('aria-pressed') === 'true') {
-      toggle.textContent = 'Compare (' + compareSelection.size + ') Close';
-    } else {
-      toggle.textContent = 'Compare (' + compareSelection.size + ')';
-    }
-  }
-}
-
-function updateCompareCheckboxes() {
-  document.querySelectorAll('.compare-checkbox').forEach(cb => {
-    const hash = cb.getAttribute('data-deal-hash');
-    cb.checked = compareSelection.has(hash);
-    const card = cb.closest('.deal-row-clickable');
-    if (card) card.classList.toggle('selected', compareSelection.has(hash));
-  });
-}
-
-function removeFromCompare(hash) {
-  compareSelection.delete(hash);
-  updateCompareCount();
-  updateCompareCheckboxes();
-  renderComparePanel();
-}
-
-function renderComparePanel() {
-  const grid = document.getElementById('compareGrid');
-  if (!grid) return;
-  if (compareSelection.size === 0) {
-    grid.innerHTML = '<div class="compare-empty">Select up to 4 products to compare</div>';
-    return;
-  }
-  const products = allData.products.filter(p => compareSelection.has(p.hash));
-  grid.innerHTML = products.map(p => {
-    const store = allData.stores.find(s => s.id === p.store_id);
-const imgHtml = p.image_url ? `<img class="compare-img" src="${productImageSrc(p)}" alt="" loading="lazy" decoding="async" data-onerror>` : '';
-const storeHtml = store ? '<div class="compare-store"><img src="' + storeLogoSrc(store) + '" alt="" loading="lazy" decoding="async" data-onerror>' + escapeHtml(store.name) + '</div>' : '';
-    return `
-      <div class="compare-card">
-        <div class="compare-card-header">
-          <div class="compare-card-name">${escapeHtml(p.name)}</div>
-          <button class="compare-remove" data-action="removeFromCompare" data-action-arg="${escapeHtml(p.hash)}" aria-label="Remove">×</button>
-        </div>
-        ${imgHtml}
-        <div class="compare-pricing">
-          <div class="compare-sale">$${p.sale_price.toFixed(2)}</div>
-          ${p.original_price > p.sale_price ? '<div class="compare-original">$' + p.original_price.toFixed(2) + '</div>' : ''}
-          ${p.is_deal ? '<div class="compare-discount">Save ' + p.discount_pct.toFixed(1) + '%</div>' : ''}
-        </div>
-        <div class="compare-meta">
-          ${p.brand ? '<span>' + escapeHtml(p.brand) + '</span>' : ''}
-          ${p.thc_pct !== null && p.thc_pct !== undefined ? '<span>THC ' + p.thc_pct + '%</span>' : ''}
-          <span>' + escapeHtml(p.category) + '</span>
-        </div>
-        ${storeHtml}
-      </div>
-    `;
-  }).join('');
-}
-
-// ---- Export/Share Compare ----
-function exportCompare(format) {
-  const products = allData.products.filter(p => compareSelection.has(p.hash));
-  if (products.length === 0) return;
-
-  const data = products.map(p => {
-    const store = allData.stores.find(s => s.id === p.store_id);
-    return {
-      name: p.name,
-      brand: p.brand,
-      category: p.category,
-      strain_type: p.strain_type,
-      weight: p.weight,
-      thc_pct: p.thc_pct,
-      cbd_pct: p.cbd_pct,
-      sale_price: p.sale_price,
-      original_price: p.original_price,
-      discount_pct: p.discount_pct,
-      in_stock: p.in_stock,
-      store: store?.name || p.store_id,
-      product_url: p.product_url,
-      image_url: p.image_url,
-      detected_at: p.detected_at
-    };
-  });
-
-  if (format === 'csv') {
-    const headers = ['Name', 'Brand', 'Category', 'Strain Type', 'Weight', 'THC %', 'CBD %', 'Sale Price', 'Original Price', 'Discount %', 'In Stock', 'Store', 'Product URL', 'Image URL', 'Detected At'];
-    const rows = data.map(d => [
-      d.name, d.brand || '', d.category, d.strain_type || '', d.weight || '',
-      d.thc_pct || '', d.cbd_pct || '', d.sale_price, d.original_price, d.discount_pct,
-      d.in_stock ? 'Yes' : 'No', d.store, d.product_url || '', d.image_url || '',
-      d.detected_at || ''
-    ]);
-    const csv = [headers.join(','), ...rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','))].join('\n');
-    downloadFile(csv, 'compare-products.csv', 'text/csv');
-  } else if (format === 'json') {
-    const json = JSON.stringify(data, null, 2);
-    downloadFile(json, 'compare-products.json', 'application/json');
-  }
-}
-
-function downloadFile(content, filename, mimeType) {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
-function shareCompare() {
-  const products = allData.products.filter(p => compareSelection.has(p.hash));
-  if (products.length === 0) return;
-
-  // Create a shareable URL with the selected product hashes
-  const hashes = products.map(p => p.hash).join(',');
-  const shareUrl = `${window.location.origin}${window.location.pathname}?compare=${encodeURIComponent(hashes)}`;
-  
-  if (navigator.share) {
-    navigator.share({
-      title: 'Product Comparison',
-      text: `Comparing ${products.length} products`,
-      url: shareUrl
-    }).catch(err => {
-      if (err.name !== 'AbortError') copyToClipboard(shareUrl);
-    });
-  } else {
-    copyToClipboard(shareUrl);
-    alert('Compare link copied to clipboard!');
-  }
-}
-
-function copyToClipboard(text) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text);
-  } else {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    document.body.appendChild(textarea);
-    textarea.select();
-    document.execCommand('copy');
-    document.body.removeChild(textarea);
-  }
-}
 
 // ---- Favorites ----
 async function loadFavorites() {
@@ -7306,14 +6744,6 @@ function handleKeyboardShortcuts(e) {
       e.preventDefault();
       focusedCardIndex = cards.length - 1;
       focusCard(cards, focusedCardIndex);
-    } else if (e.key === 'c' || e.key === 'C') {
-      // Add to compare
-      if (focusedCardIndex >= 0 && focusedCardIndex < cards.length) {
-        e.preventDefault();
-        const card = cards[focusedCardIndex];
-        const hash = card.getAttribute('data-deal-hash');
-        toggleCompareSelection(hash);
-      }
     } else if (e.key === 'f' || e.key === 'F') {
       // Toggle favorite
       if (focusedCardIndex >= 0 && focusedCardIndex < cards.length) {

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import asyncio
 import logging
 import signal
 import sys
@@ -9,6 +10,8 @@ from config import Config
 from models import Deal, NotificationMode, StoreConfig, WeeklySnapshot
 from notifier import WebhookNotifier
 from scrapers import create_scraper
+from server.db.pool import init_pool
+from server.scrapers.runner import ScraperAdapter, run_all_scrapers_sync
 from storage import SQLiteStorage
 from utils import compute_weekly_diff
 from utils.diff import WeeklyDiff
@@ -140,59 +143,95 @@ class DispoDeals:
         all_new_deals = []
         store_results = {}
 
+        # Collect stores to scrape
+        stores_to_scrape = []
         for store in self.config.get_enabled_stores():
-            try:
-                now = datetime.now(UTC)
-                last_scrape = self.storage.get_store_last_scrape(store.id)
-                
-                if initial_run:
-                    # On initial run: skip only stores scraped within the last
-                    # hour, and never one with nothing saved, or a scrape that
-                    # came back empty would leave the store stuck that way.
-                    saved_products = self.storage.count_store_products(store.id)
-                    if not store_is_due_initial(
-                        store, last_scrape, now, window_hours=1,
-                        product_count=saved_products,
-                    ):
-                        if last_scrape is not None:
-                            if last_scrape.tzinfo is None:
-                                last_scrape = last_scrape.replace(tzinfo=UTC)
-                            ago = (now - last_scrape).total_seconds() / 3600
-                        else:
-                            ago = 0.0
-                        logger.info(
-                            f"Skipping {store.name} on initial run: scraped {ago:.1f}h ago "
-                            f"(within 1h initial-run window) with {saved_products} products saved"
-                        )
-                        store_results[store.id] = {"deals": [], "error": None, "skipped": True}
-                        continue
-                else:
-                    # Scheduled run: always scrape all stores (ignore per-store throttle)
-                    pass
-
-                logger.info(f"Scraping {store.name}...")
-                scraper = create_scraper(store, self.config)
-                deals = scraper.fetch_menu()
-
-                if not deals:
-                    logger.warning(f"No deals found for {store.name}")
-                    store_results[store.id] = {"deals": [], "error": "No deals found"}
+            now = datetime.now(UTC)
+            last_scrape = self.storage.get_store_last_scrape(store.id)
+            
+            if initial_run:
+                # On initial run: skip only stores scraped within the last
+                # hour, and never one with nothing saved, or a scrape that
+                # came back empty would leave the store stuck that way.
+                saved_products = self.storage.count_store_products(store.id)
+                if not store_is_due_initial(
+                    store, last_scrape, now, window_hours=1,
+                    product_count=saved_products,
+                ):
+                    if last_scrape is not None:
+                        if last_scrape.tzinfo is None:
+                            last_scrape = last_scrape.replace(tzinfo=UTC)
+                        ago = (now - last_scrape).total_seconds() / 3600
+                    else:
+                        ago = 0.0
+                    logger.info(
+                        f"Skipping {store.name} on initial run: scraped {ago:.1f}h ago "
+                        f"(within 1h initial-run window) with {saved_products} products saved"
+                    )
+                    store_results[store.id] = {"deals": [], "error": None, "skipped": True}
                     continue
+            else:
+                # Scheduled run: always scrape all stores (ignore per-store throttle)
+                pass
 
-                self._enrich_strains(deals)
+            stores_to_scrape.append((store, now, last_scrape))
 
-                new_deals = self._process_deals(store, deals)
-                all_new_deals.extend(new_deals)
-                store_results[store.id] = {"deals": new_deals, "error": None}
+        if not stores_to_scrape:
+            logger.info("No stores to scrape")
+            return True
 
-                self._save_weekly_snapshot(store, deals)
+        # Create scrapers and adapters for parallel execution
+        logger.info(f"Scraping {len(stores_to_scrape)} stores in parallel...")
+        scrapers = []
+        store_now_map = {}
+        store_last_scrape_map = {}
+        
+        for store, now, last_scrape in stores_to_scrape:
+            scraper = create_scraper(store, self.config)
+            adapter = ScraperAdapter(scraper)
+            scrapers.append(adapter)
+            store_now_map[store.id] = now
+            store_last_scrape_map[store.id] = last_scrape
 
-                # Stamp a successful scrape so the throttle can skip it next run.
-                self.storage.set_store_last_scrape(store.id, now)
+        # Run all scrapers in parallel
+        scrape_results = run_all_scrapers_sync(scrapers, max_workers=10)
 
-            except Exception as e:
-                logger.error(f"Error processing {store.name}: {e}")
-                store_results[store.id] = {"deals": [], "error": str(e)}
+        # Process results sequentially (enrichment, storage, etc.)
+        for result in scrape_results:
+            store_id = result.store_id
+            now = store_now_map[store_id]
+            last_scrape = store_last_scrape_map[store_id]
+            store = self.config.get_store(store_id)
+            
+            if not store:
+                logger.warning(f"Store {store_id} not found in config, skipping")
+                continue
+
+            if result.errors:
+                error_msg = "; ".join(result.errors)
+                logger.error(f"Error scraping {store.name}: {error_msg}")
+                store_results[store_id] = {"deals": [], "error": error_msg}
+                continue
+
+            deals = result.deals
+
+            if not deals:
+                logger.warning(f"No deals found for {store.name}")
+                store_results[store_id] = {"deals": [], "error": "No deals found"}
+                # Still stamp the scrape time so we don't keep retrying empty stores
+                self.storage.set_store_last_scrape(store_id, now)
+                continue
+
+            self._enrich_strains(deals)
+
+            new_deals = self._process_deals(store, deals)
+            all_new_deals.extend(new_deals)
+            store_results[store_id] = {"deals": new_deals, "error": None}
+
+            self._save_weekly_snapshot(store, deals)
+
+            # Stamp a successful scrape so the throttle can skip it next run.
+            self.storage.set_store_last_scrape(store_id, now)
 
         if all_new_deals:
             self._send_notifications(store_results)
@@ -306,7 +345,21 @@ class DispoDeals:
                 self.storage.update_seen_deal(deal, notify=False)
             # Record price history for every product so we can chart trends
             self.storage.record_price_history(deal)
+            # Pre-warm image cache in background
+            self._schedule_image_download(store, deal)
         return new_deals
+
+    def _schedule_image_download(self, store: StoreConfig, deal: Deal) -> None:
+        """Schedule background image download for a deal."""
+        if not deal.image_url:
+            return
+        try:
+            from server.images.cache import get_image_cache
+            cache = get_image_cache(self.config.images.cache_dir)
+            # Fire-and-forget: schedule the download
+            asyncio.create_task(cache.get_or_download(deal.image_url, deal.dedupe_key))
+        except Exception as e:
+            logger.warning(f"Failed to schedule image download for {deal.dedupe_key}: {e}")
 
     def _save_weekly_snapshot(self, store: StoreConfig, deals: list[Deal]):
         today = date.today()
@@ -464,11 +517,11 @@ class DispoDeals:
                             )
                             added_count += 1
                             logger.info(f"Auto-favorited {product_id} at {store_id} (cross-store sync)")
-                
-                if added_count:
-                    conn.commit()
-                    logger.info(f"Cross-store favorite sync: added {added_count} favorites")
                     
+                    if added_count:
+                        conn.commit()
+                        logger.info(f"Cross-store favorite sync: added {added_count} favorites")
+                        
         except Exception as e:
             logger.warning(f"Cross-store favorite sync failed: {e}")
 
@@ -529,6 +582,9 @@ def main():
             return 1
 
     setup_logging(config.log_level)
+
+    # Initialize the connection pool at startup
+    init_pool()
 
     app = DispoDeals(config)
 

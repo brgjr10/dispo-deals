@@ -53,6 +53,7 @@ class SQLiteStorage:
                     cbd_pct REAL,
                     weight TEXT,
                     brand TEXT,
+                    strain_name TEXT,
                     first_seen TEXT NOT NULL,
                     last_notified TEXT NOT NULL,
                     notify_count INTEGER DEFAULT 1
@@ -185,9 +186,24 @@ class SQLiteStorage:
             if "strain_name" not in columns:
                 conn.execute("ALTER TABLE seen_deals ADD COLUMN strain_name TEXT")
                 logger.info("Added strain_name column to seen_deals")
+            if "dedupe_key" not in columns:
+                conn.execute("ALTER TABLE seen_deals ADD COLUMN dedupe_key TEXT")
+                logger.info("Added dedupe_key column to seen_deals")
+            if "cross_store_key" not in columns:
+                conn.execute("ALTER TABLE seen_deals ADD COLUMN cross_store_key TEXT")
+                logger.info("Added cross_store_key column to seen_deals")
+            
+            # Create indexes after columns exist
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_seen_deals_strain ON seen_deals(strain_name)"
             )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_seen_deals_dedupe ON seen_deals(dedupe_key)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_seen_deals_cross_store ON seen_deals(cross_store_key)"
+            )
+            
             # Migrate favorites table for cross-store favorites
             fav_columns = {
                 row["name"] for row in conn.execute("PRAGMA table_info(favorites)").fetchall()
@@ -227,18 +243,20 @@ class SQLiteStorage:
             weight=deal.weight,
             brand=deal.brand,
             strain_name=deal.strain_name,
+            dedupe_key=deal.dedupe_key, cross_store_key=deal.cross_store_key,
             first_seen=now,
             last_notified=now,
             notify_count=1,
         )
         with self._get_connection() as conn:
             conn.execute("""
-                INSERT INTO seen_deals (hash, store_id, product_id, name, category, original_price, sale_price, discount_pct, max_discount_pct, image_url, product_url, in_stock, thc_pct, cbd_pct, weight, brand, strain_name, first_seen, last_notified, notify_count)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO seen_deals (hash, store_id, product_id, name, category, original_price, sale_price, discount_pct, max_discount_pct, image_url, product_url, in_stock, thc_pct, cbd_pct, weight, brand, dedupe_key, cross_store_key, strain_name, first_seen, last_notified, notify_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 seen.hash, seen.store_id, seen.product_id, seen.name,
                 deal.category, deal.original_price, deal.sale_price, deal.discount_pct, seen.max_discount_pct,
                 deal.image_url, deal.product_url, int(deal.in_stock), deal.thc_pct, deal.cbd_pct, deal.weight, deal.brand,
+                deal.dedupe_key, deal.cross_store_key,
                 deal.strain_name,
                 seen.first_seen.isoformat(), seen.last_notified.isoformat(),
                 seen.notify_count
@@ -261,12 +279,14 @@ class SQLiteStorage:
                 SET sale_price = ?, discount_pct = ?, max_discount_pct = ?,
                     category = ?, original_price = ?, image_url = ?, product_url = ?,
                     in_stock = ?, thc_pct = ?, cbd_pct = ?, weight = ?, brand = ?,
+                    dedupe_key = ?, cross_store_key = ?,
                     strain_name = ?, last_notified = ?, notify_count = ?
                 WHERE hash = ?
             """, (
                 deal.sale_price, deal.discount_pct, max_discount,
                 deal.category, deal.original_price, deal.image_url, deal.product_url,
                 int(deal.in_stock), deal.thc_pct, deal.cbd_pct, deal.weight, deal.brand,
+                deal.dedupe_key, deal.cross_store_key,
                 # Keep an existing strain when this run resolved nothing, so an
                 # empty enrichment never wipes good data.
                 deal.strain_name or existing.strain_name,
@@ -287,6 +307,8 @@ class SQLiteStorage:
         existing.cbd_pct = deal.cbd_pct
         existing.weight = deal.weight
         existing.brand = deal.brand
+        existing.dedupe_key = deal.dedupe_key
+        existing.cross_store_key = deal.cross_store_key
         existing.strain_name = deal.strain_name or existing.strain_name
         if notify:
             existing.last_notified = now

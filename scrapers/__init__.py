@@ -2,7 +2,7 @@ import logging
 
 from config import Config
 from models import StoreConfig
-from scrapers.base import BaseScraper
+from scrapers.base import BaseScraper, ScrapeResult, ScraperProtocol
 from scrapers.dutchie import DutchieScraper
 from scrapers.magento import MagentoScraper
 from scrapers.shopify import ShopifyScraper
@@ -36,6 +36,8 @@ __all__ = [
     "ShoplightspeedScraper",
     "SweedScraper",
     "WooCommerceScraper",
+    "ScrapeResult",
+    "ScraperProtocol",
     "create_scraper",
 ]
 

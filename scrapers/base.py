@@ -1,5 +1,7 @@
 import logging
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from typing import Protocol, runtime_checkable
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -9,6 +11,28 @@ from config import Config
 from models import Deal, StoreConfig
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ScrapeResult:
+    """Result of a single store scrape operation."""
+    store_id: str
+    deals: list[Deal]
+    errors: list[str]
+    
+    @property
+    def deals_count(self) -> int:
+        return len(self.deals)
+
+
+@runtime_checkable
+class ScraperProtocol(Protocol):
+    """Protocol defining the interface for scrapers used by the parallel runner."""
+    store_id: str
+    
+    async def scrape(self) -> ScrapeResult:
+        """Scrape the store and return a ScrapeResult."""
+        ...
 
 
 class BaseScraper(ABC):
