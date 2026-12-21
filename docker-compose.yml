@@ -39,6 +39,11 @@ services:
       - ./main.py:/app/main.py:ro
       - ./models.py:/app/models.py:ro
       - ./scrapers:/app/scrapers:ro
+      # New server/ package introduced by the overhaul; bind-mounted so code
+      # changes take effect without rebuilding (matches ./scrapers above).
+      - ./server/db:/app/server/db:ro
+      - ./server/images:/app/server/images:ro
+      - ./server/scrapers:/app/server/scrapers:ro
       - ./storage:/app/storage:ro
       - ./notifier:/app/notifier:ro
       - ./utils:/app/utils:ro
@@ -73,6 +78,11 @@ services:
       - ./config.py:/app/config.py:ro
       - ./models.py:/app/models.py:ro
       - ./scrapers:/app/scrapers:ro
+      # New server/ package introduced by the overhaul; bind-mounted so code
+      # changes take effect without rebuilding (matches ./scrapers above).
+      - ./server/db:/app/server/db:ro
+      - ./server/images:/app/server/images:ro
+      - ./server/scrapers:/app/server/scrapers:ro
       - ./storage:/app/storage:ro
       - ./notifier:/app/notifier:ro
       - ./utils:/app/utils:ro
@@ -105,6 +115,11 @@ services:
       - ./main.py:/app/main.py:ro
       - ./models.py:/app/models.py:ro
       - ./scrapers:/app/scrapers:ro
+      # New server/ package introduced by the overhaul; bind-mounted so code
+      # changes take effect without rebuilding (matches ./scrapers above).
+      - ./server/db:/app/server/db:ro
+      - ./server/images:/app/server/images:ro
+      - ./server/scrapers:/app/server/scrapers:ro
       - ./storage:/app/storage:ro
       - ./notifier:/app/notifier:ro
       - ./utils:/app/utils:ro
