@@ -4,6 +4,7 @@ Simple API server for the Dispo Deals dashboard.
 Serves data from SQLite and the dashboard HTML.
 """
 import json
+import gzip
 import logging
 import re
 import secrets
@@ -560,15 +561,28 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             conn.close()
         return index
 
+    def _send_json(self, status: int, payload: dict, extra_headers=None):
+        """Send a JSON response, gzipping when the client accepts it."""
+        body = json.dumps(payload, default=str, ensure_ascii=False).encode("utf-8")
+        accept_encoding = self.headers.get("Accept-Encoding", "")
+        extra_headers = dict(extra_headers or {})
+        if "gzip" in accept_encoding and len(body) > 512:
+            body = gzip.compress(body, compresslevel=6)
+            extra_headers["Content-Encoding"] = "gzip"
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self._send_security_headers()
+        self.send_header("Content-Length", str(len(body)))
+        for key, value in extra_headers.items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(body)
+
     def send_api_data(self):
         try:
             data = self.get_dashboard_data()
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self._send_security_headers()
-            self.end_headers()
-            self.wfile.write(json.dumps(data, default=str, ensure_ascii=False).encode('utf-8'))
+            self._send_json(200, data)
         except Exception as e:
             self.send_error(500, str(e))
 
@@ -581,17 +595,12 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             # Get unique brands
             brands = sorted(set(p.get("brand", "") for p in products if p.get("brand")))
 
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self._send_security_headers()
-            self.end_headers()
-            self.wfile.write(json.dumps({
+            self._send_json(200, {
                 "products": products,
                 "stores": stores,
                 "categories": categories,
                 "brands": brands
-            }, default=str, ensure_ascii=False).encode('utf-8'))
+            })
         except Exception as e:
             logger.error(f"send_full_menu failed: {e}")
             self._send_json_error(500, str(e))
