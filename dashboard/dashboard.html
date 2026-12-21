@@ -646,6 +646,11 @@ body {
   border-left: 1px solid var(--border);
 }
 
+#productGrid {
+  flex: 1;
+  min-height: 0;
+}
+
 .products-area {
   flex: 1;
   display: flex;
@@ -2108,7 +2113,7 @@ html {
         </div>
       </section>
 
-      <div class="virtual-list" id="productGrid" style="flex: 1; min-height: 0;"></div>
+      <div class="virtual-list" id="productGrid"></div>
     </div>
 
     <!-- Weekly Menu: this week's new products, per store, like a restaurant menu.
@@ -2414,6 +2419,7 @@ window.FilterChips = FilterChips;
 // Cache bust: 2026-10-14
 let allData = { products: [], stores: [], categories: [], brands: [] };
 let debounceTimer = null;
+let currentView;
 // Strain profiles are imported from Leafly by the API server and served as one
 // shared profile per strain. Nothing here is hardcoded: a product carries a
 // `strain` object when the importer matched its name, and null when it did not.
@@ -2423,7 +2429,7 @@ function getProductStrain(product) {
 }
 
 // Filtering / sorting state
-  let currentFilters = {
+window.currentFilters = {
     store: '',
     category: '',
     brand: '',
@@ -2588,7 +2594,7 @@ async function loadData() {
     applyFilters();
     renderLandingStats();
     // Re-render whichever page is on screen so a refresh is not a no-op.
-    const currentView = Router.getCurrentView();
+    currentView = Router.getCurrentView();
     if (currentView === 'executive') Router.navigate('executive');
     if (currentView === 'weekly-menu') Router.navigate('weekly-menu');
     if (currentView === 'weekly-deals') Router.navigate('weekly-deals');
