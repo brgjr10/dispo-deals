@@ -5,7 +5,7 @@ Pillow==13.0.0
 schedule==1.2.2
 urllib3==2.0.0
 cloudscraper==1.2.71
-fastapi==0.109.0
+fastapi==0.168.3
 uvicorn==0.27.0
 apscheduler==3.11.3
 pytest==9.2.0
