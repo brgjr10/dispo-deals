@@ -370,6 +370,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 # can be served under a strict CSP (no 'unsafe-inline'). The
                 # vendored chart script keeps its src and is covered by 'self'.
                 content = content.replace('<style>', f'<style nonce="{self._csp_nonce}">', 1)
+                content = content.replace('<script type="module">\n', f'<script type="module" nonce="{self._csp_nonce}">\n', 1)
                 content = content.replace('<script>\n', f'<script nonce="{self._csp_nonce}">\n', 1)
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/html; charset=utf-8')
