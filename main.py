@@ -357,6 +357,11 @@ class DispoDeals:
         try:
             from server.images.cache import get_image_cache
             cache = get_image_cache(self.config.images.cache_dir)
+            # Skip if already cached; avoids redundant downloads and the
+            # unnecessary rename that _download_with_retry performs even when
+            # the destination file already exists.
+            if cache.get_cached_path(deal.dedupe_key) is not None:
+                return
             # Run in a background thread with its own event loop so the
             # synchronous scraper isn't blocked by network I/O.  asyncio.create_task()
             # cannot be used here because run_once() has no running event loop.
