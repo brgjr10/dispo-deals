@@ -373,11 +373,47 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 content = content.replace('<style>', f'<style nonce="{self._csp_nonce}">', 1)
                 content = content.replace('<script type="module">\n', f'<script type="module" nonce="{self._csp_nonce}">\n', 1)
                 content = content.replace('<script>\n', f'<script nonce="{self._csp_nonce}">\n', 1)
-                self.send_response(200)
-                self.send_header('Content-Type', 'text/html; charset=utf-8')
-                self._send_security_headers()
-                self.end_headers()
-                self.wfile.write(content.encode('utf-8'))
+
+                # Embed the full menu server-side so the dashboard renders
+                # without a separate /api/menu fetch (saves a round-trip and
+                # client-side parse of 20k+ products). The JSON script tag uses
+                # application/json so the browser does not execute it; it is
+                # read by loadData() via document.getElementById.
+                try:
+                    products = self.get_full_menu()
+                    stores = self.get_stores()
+                    categories = sorted(set(p.get("category", "") for p in products if p.get("category")))
+                    brands = sorted(set(p.get("brand", "") for p in products if p.get("brand")))
+                    initial_data = json.dumps({
+                        "products": products,
+                        "stores": stores,
+                        "categories": categories,
+                        "brands": brands,
+                    }, default=str, ensure_ascii=False)
+                    # Break any </script> sequences so they cannot close the tag early.
+                    initial_data = initial_data.replace("</", "<\\/")
+                    data_tag = f'<script id="initial-data" type="application/json" nonce="{self._csp_nonce}">{initial_data}</script>'
+                    content = content.replace('</body>', data_tag + '\n</body>', 1)
+                except Exception as e:
+                    logger.warning(f"Failed to embed initial menu data: {e}")
+
+                body = content.encode('utf-8')
+                accept_encoding = self.headers.get("Accept-Encoding", "")
+                if "gzip" in accept_encoding and len(body) > 512:
+                    body = gzip.compress(body, compresslevel=6)
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/html; charset=utf-8')
+                    self.send_header('Content-Encoding', 'gzip')
+                    self._send_security_headers()
+                    self.send_header('Content-Length', str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                else:
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/html; charset=utf-8')
+                    self._send_security_headers()
+                    self.end_headers()
+                    self.wfile.write(body)
             except Exception as e:
                 self.send_error(500, str(e))
         else:

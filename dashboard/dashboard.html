@@ -2573,9 +2573,18 @@ function restoreCompareFromUrl() {
 // ---- Data loading ----
 async function loadData() {
   try {
-    const response = await fetch('/api/menu');
-    if (!response.ok) throw new Error('Failed to load menu');
-    allData = await response.json();
+    // Use server-embedded initial data when present, avoiding a separate
+    // /api/menu fetch and its client-side parse of 20k+ products. Falls back
+    // to the fetch when the page was served without embedded data (older
+    // deployments, or when embedding failed server-side).
+    const embedded = document.getElementById('initial-data');
+    if (embedded && embedded.textContent) {
+      allData = JSON.parse(embedded.textContent);
+    } else {
+      const response = await fetch('/api/menu');
+      if (!response.ok) throw new Error('Failed to load menu');
+      allData = await response.json();
+    }
     window.allData = allData;
     // A refresh invalidates the weekly diff too, so it is re-fetched rather
     // than showing last week's list as this week's.
