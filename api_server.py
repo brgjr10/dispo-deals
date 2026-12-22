@@ -11,6 +11,7 @@ import secrets
 import signal
 import sys
 import threading
+import time
 from collections import OrderedDict
 from datetime import date, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -282,6 +283,13 @@ def aggregate_cross_store_products(products):
 
 
 class DashboardHandler(SimpleHTTPRequestHandler):
+    # Class-level cache for the embedded menu data, shared across all handler
+    # instances. Recomputing the full menu on every page load is expensive, so
+    # we cache it with a short TTL and reuse it across requests.
+    _menu_cache = None
+    _menu_cache_time = 0
+    _menu_cache_ttl = 60  # seconds
+
     def __init__(self, *args, **kwargs):
         self.storage = SQLiteStorage()
         self.project_root = Path(__file__).parent
@@ -379,23 +387,33 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 # client-side parse of 20k+ products). The JSON script tag uses
                 # application/json so the browser does not execute it; it is
                 # read by loadData() via document.getElementById.
-                try:
-                    products = self.get_full_menu()
-                    stores = self.get_stores()
-                    categories = sorted(set(p.get("category", "") for p in products if p.get("category")))
-                    brands = sorted(set(p.get("brand", "") for p in products if p.get("brand")))
-                    initial_data = json.dumps({
-                        "products": products,
-                        "stores": stores,
-                        "categories": categories,
-                        "brands": brands,
-                    }, default=str, ensure_ascii=False)
-                    # Break any </script> sequences so they cannot close the tag early.
-                    initial_data = initial_data.replace("</", "<\\/")
-                    data_tag = f'<script id="initial-data" type="application/json" nonce="{self._csp_nonce}">{initial_data}</script>'
+                # The menu is cached with a short TTL so it is not recomputed
+                # on every page load.
+                now = time.time()
+                cached = DashboardHandler._menu_cache
+                if cached is None or now - DashboardHandler._menu_cache_time > DashboardHandler._menu_cache_ttl:
+                    try:
+                        products = self.get_full_menu()
+                        stores = self.get_stores()
+                        categories = sorted(set(p.get("category", "") for p in products if p.get("category")))
+                        brands = sorted(set(p.get("brand", "") for p in products if p.get("brand")))
+                        cached = json.dumps({
+                            "products": products,
+                            "stores": stores,
+                            "categories": categories,
+                            "brands": brands,
+                        }, default=str, ensure_ascii=False)
+                        # Break any </script> sequences so they cannot close the tag early.
+                        cached = cached.replace("</", "<\\/")
+                        DashboardHandler._menu_cache = cached
+                        DashboardHandler._menu_cache_time = now
+                    except Exception as e:
+                        logger.warning(f"Failed to embed initial menu data: {e}")
+                        DashboardHandler._menu_cache = None
+
+                if DashboardHandler._menu_cache is not None:
+                    data_tag = f'<script id="initial-data" type="application/json" nonce="{self._csp_nonce}">{DashboardHandler._menu_cache}</script>'
                     content = content.replace('</body>', data_tag + '\n</body>', 1)
-                except Exception as e:
-                    logger.warning(f"Failed to embed initial menu data: {e}")
 
                 body = content.encode('utf-8')
                 accept_encoding = self.headers.get("Accept-Encoding", "")
