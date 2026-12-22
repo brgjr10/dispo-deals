@@ -374,11 +374,6 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return False
         return True
 
-
-def _constant_time_compare(a: str, b: str) -> bool:
-    """Compare two strings in constant time to avoid timing attacks."""
-    return hmac.compare_digest(a.encode(), b.encode())
-
     def do_GET(self):
         self._csp_nonce = secrets.token_urlsafe(16)
         parsed = urlparse(self.path)
@@ -470,6 +465,11 @@ def _constant_time_compare(a: str, b: str) -> bool:
                 self.send_error(500, str(e))
         else:
             super().do_GET()
+
+
+def _constant_time_compare(a: str, b: str) -> bool:
+    """Compare two strings in constant time to avoid timing attacks."""
+    return hmac.compare_digest(a.encode(), b.encode())
 
     def send_logo(self, store_id):
         """Serve a store logo by id, downloading it once and caching it.
