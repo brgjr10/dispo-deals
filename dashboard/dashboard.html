@@ -2352,7 +2352,7 @@ html {
     <div class="modal-content">
       <div class="modal-image-section">
         <div class="modal-image-wrapper">
-          <img class="modal-image" id="modalImage" src="" alt="" data-onerror>
+          <img class="modal-image" id="modalImage" src="#placeholder" alt="" data-onerror>
           <button class="modal-nav prev" id="modalPrev" aria-label="Previous product">‹</button>
           <button class="modal-nav next" id="modalNext" aria-label="Next product">›</button>
         </div>
@@ -2573,25 +2573,37 @@ function restoreCompareFromUrl() {
 // ---- Data loading ----
 async function loadData() {
   try {
-    // Use server-embedded initial data when present, avoiding a separate
-    // /api/menu fetch and its client-side parse of 20k+ products. Falls back
-    // to the fetch when the page was served without embedded data (older
-    // deployments, or when embedding failed server-side).
+    // Use server-embedded metadata (stores, categories, brands) immediately so
+    // filters and sidebar render without waiting. Products are fetched
+    // separately via /api/menu (gzipped, cached) with a loading state, keeping
+    // the initial HTML small and the page responsive.
     const embedded = document.getElementById('initial-data');
+    let meta = { stores: [], categories: [], brands: [], productCount: 0 };
     if (embedded && embedded.textContent) {
       try {
-        allData = JSON.parse(embedded.textContent);
+        meta = JSON.parse(embedded.textContent);
       } catch (e) {
         console.warn('Embedded menu data invalid, fetching:', e);
-        const response = await fetch('/api/menu');
-        if (!response.ok) throw new Error('Failed to load menu');
-        allData = await response.json();
       }
-    } else {
-      const response = await fetch('/api/menu');
-      if (!response.ok) throw new Error('Failed to load menu');
-      allData = await response.json();
     }
+    allData.stores = meta.stores || [];
+    allData.categories = meta.categories || [];
+    allData.brands = meta.brands || [];
+    window.allData = allData;
+
+    // Show a loading state while products load.
+    const grid = document.getElementById('productGrid');
+    if (grid) grid.innerHTML = '<div class="vg-loader"><div class="vg-spinner"></div>Loading products…</div>';
+
+    const response = await fetch('/api/menu');
+    if (!response.ok) throw new Error('Failed to load menu');
+    const menu = await response.json();
+    allData.products = menu.products || [];
+    // Merge metadata from the live response in case it differs from embedded.
+    if (menu.stores) allData.stores = menu.stores;
+    if (menu.categories) allData.categories = menu.categories;
+    if (menu.brands) allData.brands = menu.brands;
+
     window.allData = allData;
     // A refresh invalidates the weekly diff too, so it is re-fetched rather
     // than showing last week's list as this week's.

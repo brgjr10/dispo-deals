@@ -382,26 +382,25 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 content = content.replace('<script type="module">\n', f'<script type="module" nonce="{self._csp_nonce}">\n', 1)
                 content = content.replace('<script>\n', f'<script nonce="{self._csp_nonce}">\n', 1)
 
-                # Embed the full menu server-side so the dashboard renders
-                # without a separate /api/menu fetch (saves a round-trip and
-                # client-side parse of 20k+ products). The JSON script tag uses
-                # application/json so the browser does not execute it; it is
-                # read by loadData() via document.getElementById.
-                # The menu is cached with a short TTL so it is not recomputed
-                # on every page load.
+                # Embed only the lightweight metadata (stores, categories,
+                # brands) server-side so filter/sidebar options are available
+                # immediately without a separate API call. The full product
+                # list is still fetched via /api/menu (gzipped, cached) so the
+                # initial HTML stays small and the page renders fast with a
+                # loading state while products load in the background.
                 now = time.time()
                 cached = DashboardHandler._menu_cache
                 if cached is None or now - DashboardHandler._menu_cache_time > DashboardHandler._menu_cache_ttl:
                     try:
-                        products = self.get_full_menu()
                         stores = self.get_stores()
+                        products = self.get_full_menu()
                         categories = sorted(set(p.get("category", "") for p in products if p.get("category")))
                         brands = sorted(set(p.get("brand", "") for p in products if p.get("brand")))
                         cached = json.dumps({
-                            "products": products,
                             "stores": stores,
                             "categories": categories,
                             "brands": brands,
+                            "productCount": len(products),
                         }, default=str, ensure_ascii=False)
                         # Break any </script> sequences so they cannot close the tag early.
                         cached = cached.replace("</", "<\\/")

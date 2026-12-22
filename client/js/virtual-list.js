@@ -45,6 +45,15 @@ export class VirtualList {
 
     this._initDOM();
     this._bindEvents();
+    this._bindResize();
+  }
+
+  _bindResize() {
+    if (typeof ResizeObserver === 'undefined') return;
+    this.resizeObserver = new ResizeObserver(() => {
+      this._scheduleRender();
+    });
+    this.resizeObserver.observe(this.container);
   }
 
   _initDOM() {
@@ -172,6 +181,10 @@ export class VirtualList {
     if (this.observer) {
       this.observer.disconnect();
       this.observer = null;
+    }
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
     }
     this.items = [];
     this.renderedRange = { start: 0, end: 0 };
