@@ -25,7 +25,7 @@ export function loadImage(imgEl, src, lqip, { highPriority = false } = {}) {
   }
   
   imgEl.dataset.src = src;
-  imgEl.src = '';
+  imgEl.src = '#placeholder';
   
   if (highPriority) {
     imgEl.setAttribute('fetchpriority', 'high');
