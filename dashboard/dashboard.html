@@ -648,7 +648,7 @@ body {
 
 #productGrid {
   flex: 1;
-  min-height: 0;
+  min-height: 300px;
 }
 
 .products-area {
@@ -2061,16 +2061,16 @@ html {
         </div>
       </div>
 
-      <!-- Deal insights: which categories and brands are actually worth watching.
-           Lives inside the scrollable area so it scrolls away with the products
-           rather than permanently consuming the top half of the screen. -->
-      <section class="insights" id="insightsSection">
+      <!-- Deal insights: collapsible so it never squeezes the product grid.
+           Collapsed by default everywhere so the grid is immediately visible;
+           expands only when the user clicks the toggle. -->
+      <section class="insights collapsed" id="insightsSection">
         <div class="insights-bar">
           <h2 class="insights-heading">Deal Insights</h2>
           <button class="btn ghost insights-toggle" id="insightsToggle"
-                  aria-expanded="true" aria-controls="insightsBody">
+                  aria-expanded="false" aria-controls="insightsBody">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-            <span id="insightsToggleLabel">Hide</span>
+            <span id="insightsToggleLabel">Show</span>
           </button>
         </div>
 
