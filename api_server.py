@@ -292,6 +292,11 @@ def aggregate_cross_store_products(products):
     return aggregated
 
 
+def _constant_time_compare(a: str, b: str) -> bool:
+    """Compare two strings in constant time to avoid timing attacks."""
+    return hmac.compare_digest(a.encode(), b.encode())
+
+
 class DashboardHandler(SimpleHTTPRequestHandler):
     # Class-level cache for the embedded menu data, shared across all handler
     # instances. Recomputing the full menu on every page load is expensive, so
@@ -465,11 +470,6 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self.send_error(500, str(e))
         else:
             super().do_GET()
-
-
-def _constant_time_compare(a: str, b: str) -> bool:
-    """Compare two strings in constant time to avoid timing attacks."""
-    return hmac.compare_digest(a.encode(), b.encode())
 
     def send_logo(self, store_id):
         """Serve a store logo by id, downloading it once and caching it.
