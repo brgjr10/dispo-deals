@@ -5243,7 +5243,6 @@ function renderVirtualizedGrid() {
   // Executive default view), its clientHeight is 0 and nothing renders. Also
   // browser.js creates its own VirtualList on #productGrid which wipes out our
   // DOM structure. Destroy and recreate in either case.
-  const container = document.getElementById('productGrid');
   if (
     virtualList
     && container

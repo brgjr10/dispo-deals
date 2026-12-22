@@ -595,4 +595,4 @@ function copyToClipboard(text) {
   });
 }
 
-export { init, activate, addToCompare, removeFromCompare, openComparePanel, closeComparePanel, clearCompare, toggleCompareSelection, updateCompareCount, updateCompareCheckboxes };
+export { init, activate, addToCompare, removeFromCompare, openComparePanel, closeComparePanel, clearCompare, toggleCompareSelection, shareCompare, updateCompareCount, updateCompareCheckboxes };
