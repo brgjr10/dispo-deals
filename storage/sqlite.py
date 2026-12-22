@@ -437,6 +437,20 @@ class SQLiteStorage:
             conn.commit()
             return cursor.rowcount > 0
 
+    def release_weekly_summary(self, store_id: str, week_start: date) -> None:
+        """Release a weekly summary claim so it can be retried.
+
+        Used when the webhook send fails after the claim was made: deleting
+        the row lets the next run attempt the delivery again instead of
+        permanently losing the week's digest.
+        """
+        with self._get_connection() as conn:
+            conn.execute(
+                "DELETE FROM weekly_summaries WHERE store_id = ? AND week_start = ?",
+                (store_id, week_start.isoformat()),
+            )
+            conn.commit()
+
     def save_known_store(self, store: dict[str, Any]) -> bool:
         """Record a store added at runtime, keyed by its stable id.
 

@@ -5,7 +5,9 @@ Serves data from SQLite and the dashboard HTML.
 """
 import json
 import gzip
+import hmac
 import logging
+import os
 import re
 import secrets
 import signal
@@ -62,6 +64,14 @@ SECURITY_HEADERS = {
 # Maximum size allowed for a single POST request body. Prevents a malicious or
 # runaway client from exhausting memory via /api/stores/add or webhook endpoints.
 MAX_BODY_SIZE = 1 * 1024 * 1024  # 1 MB
+
+# Optional API key for write endpoints. When DISPO_API_KEY is set in the
+# environment, POST/DELETE requests to state-changing endpoints
+# (/api/stores/add, /api/stores/<id>, /api/favorites/*) require an
+# X-API-Key header matching this value. Read endpoints and the dashboard HTML
+# remain unauthenticated. If unset, all endpoints are open (suitable for
+# trusted local networks only).
+API_KEY = os.environ.get("DISPO_API_KEY") or None
 
 # Turning a remote image into a cached one is the heaviest work the server
 # does - a download, a decode and a re-encode - and the dashboard asks for
@@ -349,6 +359,26 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             json.dumps({"error": message}, ensure_ascii=False).encode('utf-8')
         )
 
+    def _check_auth(self) -> bool:
+        """Return True if the request is authorized, False if it should be rejected.
+
+        When API_KEY is unset, all requests are authorized. When set, the
+        X-API-Key header must match. Write endpoints are gated by this in
+        do_POST/do_DELETE; read endpoints are always open.
+        """
+        if not API_KEY:
+            return True
+        provided = self.headers.get("X-API-Key", "")
+        if not provided or not _constant_time_compare(provided, API_KEY):
+            self._send_json_error(401, "Unauthorized: invalid or missing X-API-Key")
+            return False
+        return True
+
+
+def _constant_time_compare(a: str, b: str) -> bool:
+    """Compare two strings in constant time to avoid timing attacks."""
+    return hmac.compare_digest(a.encode(), b.encode())
+
     def do_GET(self):
         self._csp_nonce = secrets.token_urlsafe(16)
         parsed = urlparse(self.path)
@@ -381,6 +411,11 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 content = content.replace('<style>', f'<style nonce="{self._csp_nonce}">', 1)
                 content = content.replace('<script type="module">\n', f'<script type="module" nonce="{self._csp_nonce}">\n', 1)
                 content = content.replace('<script>\n', f'<script nonce="{self._csp_nonce}">\n', 1)
+
+                # Inject the API key (if configured) as a data attribute so the
+                # dashboard JS can send it with write-endpoint requests.
+                if API_KEY:
+                    content = content.replace('<html lang="en">', f'<html lang="en" data-api-key="{API_KEY}">', 1)
 
                 # Embed only the lightweight metadata (stores, categories,
                 # brands) server-side so filter/sidebar options are available
@@ -1009,8 +1044,12 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == '/api/stores/add':
+            if not self._check_auth():
+                return
             self.receive_add_store()
         elif path.startswith('/api/favorites/'):
+            if not self._check_auth():
+                return
             self.receive_add_favorite(path[len('/api/favorites/'):])
         else:
             self._send_json_error(404, 'Not found')
@@ -1020,10 +1059,14 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         path = parsed.path
 
         if path.startswith('/api/stores/'):
+            if not self._check_auth():
+                return
             prefix = '/api/stores/'
             store_id = unquote(parsed.path[len(prefix):].split('?')[0])
             self.receive_delete_store(store_id)
         elif path.startswith('/api/favorites/'):
+            if not self._check_auth():
+                return
             self.receive_delete_favorite(path[len('/api/favorites/'):])
         else:
             self._send_json_error(404, 'Not found')

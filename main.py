@@ -4,6 +4,7 @@ import asyncio
 import logging
 import signal
 import sys
+import threading
 from datetime import UTC, date, datetime, timedelta
 
 from config import Config
@@ -356,8 +357,15 @@ class DispoDeals:
         try:
             from server.images.cache import get_image_cache
             cache = get_image_cache(self.config.images.cache_dir)
-            # Fire-and-forget: schedule the download
-            asyncio.create_task(cache.get_or_download(deal.image_url, deal.dedupe_key))
+            # Run in a background thread with its own event loop so the
+            # synchronous scraper isn't blocked by network I/O.  asyncio.create_task()
+            # cannot be used here because run_once() has no running event loop.
+            def _download():
+                try:
+                    asyncio.run(cache._download_with_retry(deal.image_url, deal.dedupe_key))
+                except Exception as e:
+                    logger.warning(f"Image download failed for {deal.dedupe_key}: {e}")
+            threading.Thread(target=_download, daemon=True).start()
         except Exception as e:
             logger.warning(f"Failed to schedule image download for {deal.dedupe_key}: {e}")
 
@@ -365,10 +373,11 @@ class DispoDeals:
         today = date.today()
         week_start = today - timedelta(days=today.weekday())
 
-        existing = self.storage.get_weekly_snapshot(store.id, week_start)
-        if existing and len(existing.items) >= self.config.weekly_menu.min_items_for_snapshot:
-            return
-
+        # Always refresh the current week's snapshot after a successful scrape
+        # so out-of-stock removals and new arrivals are reflected.  The previous
+        # week's snapshot is retained separately for diff/comparison purposes.
+        # The min_items_for_snapshot threshold guards against saving an
+        # incomplete scrape, not against refreshing an existing one.
         snapshot = WeeklySnapshot(
             store_id=store.id,
             week_start=week_start,
@@ -440,14 +449,18 @@ class DispoDeals:
                 if not self.storage.get_weekly_snapshot(store.id, prev_week_start):
                     continue
 
-            if not self.storage.claim_weekly_summary(store.id, week_start):
-                continue
-
+            # Compute the diff BEFORE claiming the week: if there's nothing to
+            # send, don't consume the claim.  The claim is also released if the
+            # webhook send fails, so a transient outage doesn't permanently lose
+            # the week's digest.
             diff = self._get_weekly_diff(store)
             if diff is None:
                 continue
 
             if diff.new_count == 0 and diff.carryover_count == 0:
+                continue
+
+            if not self.storage.claim_weekly_summary(store.id, week_start):
                 continue
 
             if self.notifier.send_weekly_summary(store, diff):
@@ -457,6 +470,8 @@ class DispoDeals:
                 )
             else:
                 logger.warning("Failed to send weekly menu digest for %s", store.name)
+                # Release the claim so the next run can retry delivery.
+                self.storage.release_weekly_summary(store.id, week_start)
 
     def _sync_cross_store_favorites(self):
         """Sync cross-store favorites after scrape.

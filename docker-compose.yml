@@ -4,8 +4,6 @@ services:
     image: ghcr.io/flaresolverr/flaresolverr:latest
     container_name: dispo-flaresolverr
     user: root
-    ports:
-      - "8191:8191"
     environment:
       - LOG_LEVEL=info
       - LOG_HTML=0

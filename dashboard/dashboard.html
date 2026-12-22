@@ -2496,6 +2496,17 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+// Fetch wrapper that sends the API key (if configured) with write-endpoint
+// requests. Read endpoints (GET /api/menu, /api/data, etc.) are left
+// unauthenticated so the dashboard HTML itself doesn't need credentials.
+function apiFetch(url, options = {}) {
+  const apiKey = document.documentElement.dataset.apiKey;
+  if (apiKey) {
+    options.headers = { ...(options.headers || {}), 'X-API-Key': apiKey };
+  }
+  return fetch(url, options);
+}
+
 // Automatic space-sensing title case for category sub-labels: splits camelCase
 // (PreRolls -> Pre Rolls) and consecutive caps (XMLParser -> XML Parser), then
 // title-cases each word so labels read consistently no matter how a store
@@ -6459,7 +6470,7 @@ async function submitAddStore() {
   setAddStoreStatus('Resolving and fetching the menu, this can take a moment...');
 
   try {
-    const response = await fetch('/api/stores/add', {
+    const response = await apiFetch('/api/stores/add', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: raw })
@@ -6490,7 +6501,7 @@ async function removeStore(storeId) {
   if (!confirm(`Remove ${name} and all of its products from the dashboard?`)) return;
 
   try {
-    const response = await fetch(`/api/stores/${encodeURIComponent(storeId)}`, { method: 'DELETE' });
+    const response = await apiFetch(`/api/stores/${encodeURIComponent(storeId)}`, { method: 'DELETE' });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       throw new Error(data.error || ('Request failed with status ' + response.status));
@@ -6601,7 +6612,7 @@ async function toggleFavorite(hash) {
   
   try {
     const url = `/api/favorites/${encodeURIComponent(product.store_id)}/${encodeURIComponent(product.id)}?cross_store_key=${encodeURIComponent(csk)}`;
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
       method: isFavorite ? 'DELETE' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: isFavorite ? undefined : JSON.stringify({
