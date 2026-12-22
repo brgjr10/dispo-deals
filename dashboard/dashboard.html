@@ -2402,7 +2402,7 @@ html {
 <script type="module">
 import { VirtualList } from "../client/js/virtual-list.js";
 import { loadImage, generateLQIP } from "../client/js/image-loader.js";
-import { init as initCompare, updateCompareCount, updateCompareCheckboxes } from "../client/js/views/compare.js";
+import { init as initCompare, updateCompareCount, updateCompareCheckboxes, closeComparePanel, clearCompare, shareCompare, toggleCompareSelection } from "../client/js/views/compare.js";
 import { FilterChips } from "../client/js/filter-chips.js";
 
 window.VirtualList = VirtualList;
@@ -2411,6 +2411,10 @@ window.generateLQIP = generateLQIP;
 window.initCompare = initCompare;
 window.updateCompareCount = updateCompareCount;
 window.updateCompareCheckboxes = updateCompareCheckboxes;
+window.closeComparePanel = closeComparePanel;
+window.clearCompare = clearCompare;
+window.shareCompare = shareCompare;
+window.toggleCompare = toggleCompareSelection;
 window.FilterChips = FilterChips;
 </script>
 <script src="../client/js/router.js"></script>
@@ -2640,6 +2644,66 @@ function showBrowserDeals() {
   updateFilterControls();
   applyFilters();
   setUrlState(currentFilters);
+}
+
+// Navigate to a named view (used by Executive view buttons).
+function showView(name) {
+  Router.navigate(name);
+}
+
+// Toggle the sidebar open/closed (used by the sidebar overlay on mobile).
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebarOverlay');
+  if (sidebar && overlay) {
+    const isOpen = sidebar.classList.contains('open');
+    sidebar.classList.toggle('open');
+    overlay.classList.toggle('open');
+  }
+}
+
+// Export compare data as CSV or JSON.
+function exportCompare(format) {
+  const products = [...compareSelection].map(hash => {
+    return allData.products.find(p => p.hash === hash);
+  }).filter(Boolean);
+  if (products.length === 0) return;
+  if (format === 'json') {
+    const data = JSON.stringify(products, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'compare.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  } else if (format === 'csv') {
+    const headers = ['Name', 'Brand', 'Store', 'Sale Price', 'Original Price', 'Discount'];
+    const rows = products.map(p => [
+      p.name || '',
+      p.brand || '',
+      p.store_id || '',
+      p.sale_price || '',
+      p.original_price || '',
+      p.discount_pct || ''
+    ]);
+    const csv = [headers.join(','), ...rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'compare.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Open the quick view modal for a product by its hash (used by weekly menu rows).
+function openQuickViewByHash(hash) {
+  const product = allData.products.find(p => p.hash === hash);
+  if (product) {
+    openQuickView(product);
+  }
 }
 
 function browseAllStores() {
@@ -5172,6 +5236,21 @@ function renderVirtualizedGrid() {
 
   // Initialize VirtualList if not already done
   if (!virtualList) {
+    initVirtualList();
+  }
+
+  // If the VirtualList was created while the container was hidden (e.g. on the
+  // Executive default view), its clientHeight is 0 and nothing renders. Also
+  // browser.js creates its own VirtualList on #productGrid which wipes out our
+  // DOM structure. Destroy and recreate in either case.
+  const container = document.getElementById('productGrid');
+  if (
+    virtualList
+    && container
+    && (!virtualList.itemsContainer?.isConnected || container.clientHeight === 0)
+  ) {
+    virtualList.destroy();
+    virtualList = null;
     initVirtualList();
   }
 
